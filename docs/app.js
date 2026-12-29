@@ -988,11 +988,16 @@ function endGame(winner) {
 }
 
 /* ---------------- setup wiring ---------------- */
+// The Cast select's values are lowercase (allstars/standard/chaos);
+// MODEL_CONFIG's keys are uppercase. This map bridges them, so the
+// lookup resolves for every value the page can actually produce.
+var CAST_OF_PRESET = { allstars: 'ALL_STARS', standard: 'STANDARD', chaos: 'CHAOS' };
 function currentCast() {
   var preset = document.getElementById('castPreset').value;
   var claudeOnly = document.getElementById('claudeOnly').checked;
   if (claudeOnly) return MODEL_CONFIG.CLAUDE_ONLY.slice();
-  return MODEL_CONFIG[preset].slice();
+  var key = CAST_OF_PRESET[preset] || 'STANDARD';
+  return MODEL_CONFIG[key].slice();
 }
 document.getElementById('estimateBtn').addEventListener('click', function () {
   var size = +document.getElementById('tableSize').value;
