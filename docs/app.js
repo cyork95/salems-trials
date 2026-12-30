@@ -722,7 +722,8 @@ function hatSVG(v, coat, coatD, skin) {
   if (v === 4) return R(8, 4, 8, 1, grey) + R(9, 10, 6, 5, '#d8d8d8');
   if (v === 6) return R(7, 2, 10, 4, '#f0ede4') + R(6, 6, 2, 5, '#e6e1d2') +
     R(16, 6, 2, 5, '#e6e1d2') + R(9, 5, 6, 4, skin);
-  return R(9, 4, 6, 2, hair) + R(8, 5, 1, 4, hair) + R(15, 5, 1, 4, hair);
+  return R(8, 3, 8, 3, hair) + R(8, 5, 1, 5, hair) + R(15, 5, 1, 5, hair) +
+    R(9, 3, 6, 1, '#5a3a24');
 }
 /* One accessory per personality card, worn over the (unchanged) coat.
    'none' draws nothing; 'nightcap' and 'tallhat' replace the hat. */
@@ -782,9 +783,13 @@ function spriteSVG(p, ghost, forceVariant) {
   s += R(9, 25, 2, 5, dark) + R(13, 25, 2, 5, dark);
   s += R(5, 13, 2, 8, coat) + R(17, 13, 2, 8, coat);
   s += R(7, 12, 10, 13, coat) + R(14, 12, 3, 13, coatD);
+  s += R(7, 22, 10, 3, coatD);
   s += R(7, 18, 10, 1, ghost ? '#8a979e' : '#3a2a1a');
+  s += R(11, 14, 1, 1, '#e0a437') + R(11, 16, 1, 1, '#e0a437');
+  s += R(9, 12, 6, 1, coatD);
   s += R(9, 5, 6, 6, skin);
   s += R(10, 7, 1, 1, '#241a10') + R(13, 7, 1, 1, '#241a10');
+  if (!ghost) s += R(10, 6, 1, 1, '#2a1c10') + R(13, 6, 1, 1, '#2a1c10');
   if (v !== 4 && a !== 'gbeard') s += R(11, 9, 2, 1, ghost ? '#9fb2b9' : '#7a4a3a');
   if (a !== 'nightcap' && a !== 'tallhat') s += hatSVG(v, coat, coatD, skin);
   else s += accessorySVG(a, coat, skin, p.model);
@@ -845,8 +850,10 @@ function say(html, cls) {
 function nameChip(p) {
   return '<div class="who">' + esc(p.first) + '</div><div class="badge">' + esc(modelBadge(p.model)) + '</div>';
 }
-function daySeatHTML(p, pos, speaking) {
-  var cls = 'seat' + (p.alive ? '' : ' dead') + (speaking ? ' speaking' : '') + (pos.behind ? ' behind' : '');
+function daySeatHTML(p, pos, speaking, chipUp) {
+  var up = chipUp && p.alive && !pos.behind;
+  var cls = 'seat' + (p.alive ? '' : ' dead') + (speaking ? ' speaking' : '') +
+    (pos.behind ? ' behind' : '') + (up ? ' up' : '');
   var inner = p.alive ? spriteSVG(p, false) + nameChip(p)
     : '<div class="ghost">' + spriteSVG(p, true) + '</div>' + stoneSVG() + nameChip(p);
   return '<div class="' + cls + '" data-seat="' + p.seat + '" style="left:' + pos.x.toFixed(1) +
@@ -868,6 +875,15 @@ function ghostBarHTML() {
 /* The speech bubble sits beside the current speaker with a short tail;
    never a fixed box with a long roaming arrow. */
 function bubbleHTML(sp, text) {
+  if (sp.y < 70) {
+    var sideLeft = sp.x < 50 ? sp.x + 7 : sp.x - 37;
+    sideLeft = Math.max(1, Math.min(68, sideLeft));
+    var sideTop = Math.max(1, Math.min(62, sp.y - 14));
+    var sideCls = sp.x < 50 ? ' tail-l' : ' tail-r';
+    return '<div class="bubble' + sideCls + '" style="left:' + sideLeft.toFixed(1) + '%;top:' +
+      sideTop.toFixed(1) + '%;width:30%">' + '<div class="btail"></div>' +
+      '<div class="btext">' + esc(text) + '</div></div>';
+  }
   var left = sp.x < 50 ? sp.x + 6 : sp.x - 42;
   left = Math.max(1, Math.min(63, left));
   var above = sp.y >= 50;
@@ -894,17 +910,20 @@ function paintSceneV6(mode, caption, highlightSeat, accusedSeat, bubbleText) {
     stage = sceneryCourt(acc ? acc.name : 'no one', lay);
     var mag = G.players.filter(function (p) { return p.alive && p.revealed && p.role === 'Mayor'; })[0];
     if (mag) {
-      seats += '<div class="seat mag behind' + (mag.seat === highlightSeat ? ' speaking' : '') + '" data-seat="' +
-        mag.seat + '" style="left:50%;top:42%;width:6.5%">' + spriteSVG(mag, false, 6) +
+      seats += '<div class="seat mag' + (mag.seat === highlightSeat ? ' speaking' : '') + '" data-seat="' +
+        mag.seat + '" style="left:52%;top:43%;width:8.5%">' + spriteSVG(mag, false, 6) +
         '<div class="who">Magistrate — Mayor ' + esc(mag.first) + ' · ' + esc(modelBadge(mag.model)) + '</div></div>';
     }
     lay.left.concat(lay.right).forEach(function (s) {
       seats += voterSeatHTML(s.p, s.x, s.y, s.w, s.p.seat === highlightSeat);
     });
+    over = '<div class="benchfront-overlay">' + benchFrontOverlaySVG(lay) + '</div>';
     if (acc) {
       seats += '<div class="seat accused' + (acc.seat === highlightSeat ? ' speaking' : '') + '" data-seat="' +
-        acc.seat + '" style="left:50%;top:88%;width:7%">' + spriteSVG(acc, false) + nameChip(acc) + '</div>';
-      over = '<div class="bars-overlay">' + barsOverlaySVG() + '</div>';
+        acc.seat + '" style="left:50%;top:88%;width:7%">' + spriteSVG(acc, false) + '</div>';
+      seats += '<div class="accused-chip"><div class="who">' + esc(acc.first) + '</div><div class="badge">' +
+        esc(modelBadge(acc.model)) + '</div></div>';
+      over += '<div class="bars-overlay">' + barsOverlaySVG() + '</div>';
     }
     if (bubbleText != null && acc) {
       bubble = '<div class="bubble tail-br" style="left:3%;top:13%;width:30%">' +
@@ -913,8 +932,24 @@ function paintSceneV6(mode, caption, highlightSeat, accusedSeat, bubbleText) {
   } else {
     scene.className = 'scene scene-day' + bedlam;
     stage = sceneryDay();
+    var chipUpSeats = {};
+    if (highlightSeat != null && highlightSeat >= 0) {
+      if (G.size >= 30) {
+        if (highlightSeat < 12) {
+          chipUpSeats[(highlightSeat + 11) % 12] = 1;
+          chipUpSeats[(highlightSeat + 1) % 12] = 1;
+        } else {
+          var o = highlightSeat - 12;
+          chipUpSeats[12 + ((o + 17) % 18)] = 1;
+          chipUpSeats[12 + ((o + 1) % 18)] = 1;
+        }
+      } else {
+        chipUpSeats[(highlightSeat + G.size - 1) % G.size] = 1;
+        chipUpSeats[(highlightSeat + 1) % G.size] = 1;
+      }
+    }
     G.players.forEach(function (p) {
-      seats += daySeatHTML(p, dayPosFor(p.seat, G.size), p.seat === highlightSeat);
+      seats += daySeatHTML(p, dayPosFor(p.seat, G.size), p.seat === highlightSeat, !!chipUpSeats[p.seat]);
     });
     if (bubbleText != null && highlightSeat != null && highlightSeat >= 0) {
       bubble = bubbleHTML(dayPosFor(highlightSeat, G.size), bubbleText);
@@ -968,10 +1003,10 @@ function fullRing(n, cx, cy, rx, ry, w) {
    an inner ring of 12 plus an outer ring of 18, both with smaller sprites. */
 function dayLayout(n) {
   if (n >= 30) {
-    return { rings: true, inner: fullRing(12, 50, 80, 14, 12, 4.0), outer: ringLayout(18, 50, 78, 44, 20, 24, 6.8) };
+    return { rings: true, inner: fullRing(12, 50, 81, 14, 11, 4.0), outer: ringLayout(18, 50, 79, 40, 15, 30, 6.2) };
   }
   var w = n <= 7 ? 8.2 : n <= 9 ? 7.6 : n <= 11 ? 6.8 : 5.6;
-  return { rings: false, single: ringLayout(n, 50, 78, 30, 18, 30, w) };
+  return { rings: false, single: ringLayout(n, 50, 80, 32, 13, 30, w) };
 }
 function dayPosFor(seat, n) {
   var lay = dayLayout(n);
@@ -991,23 +1026,24 @@ function courtLayout(voters, size) {
       var row = Math.floor(k / perRow), col = k % perRow;
       var inRow = Math.min(perRow, list.length - row * perRow);
       var x = inRow === 1 ? (x0 + x1) / 2 : x0 + (x1 - x0) * (col / Math.max(1, inRow - 1));
-      out.push({ p: v, x: x, y: rows[row] + 3.5, w: w });
+      out.push({ p: v, x: x, y: rows[row] + 5, w: w });
     });
     return out;
   }
-  return { left: place(left, 7, 39), right: place(right, 61, 93), rows: rows };
+  return { left: place(left, 6, 37), right: place(right, 63, 94), rows: rows };
 }
 /* ---------------- v6 scenery (inline SVG, no external assets) ---------------- */
 function svgWrap(inner, label) {
   return '<svg class="stage-svg" viewBox="0 0 1000 460" preserveAspectRatio="xMidYMid meet" role="img" aria-label="' +
     esc(label) + '">' + inner + '</svg>';
 }
-function cobbles(y0, y1, c1, c2) {
+function cobbles(y0, y1, c1, c2, dx, dy) {
   var s = '', x, y, row = 0;
-  for (y = y0; y < y1; y += 16) {
-    var off = (row % 2) * 12, fill = (row % 2) ? c1 : c2;
-    for (x = 6 + off; x < 1000; x += 24) {
-      s += '<ellipse cx="' + x + '" cy="' + y + '" rx="10" ry="4.5" fill="' + fill + '"/>';
+  dx = dx || 24; dy = dy || 16;
+  for (y = y0; y < y1; y += dy) {
+    var off = (row % 2) * dx / 2, fill = (row % 2) ? c1 : c2;
+    for (x = 6 + off; x < 1000; x += dx) {
+      s += '<ellipse cx="' + x + '" cy="' + y + '" rx="9" ry="4.5" fill="' + fill + '"/>';
     }
     row++;
   }
@@ -1015,86 +1051,102 @@ function cobbles(y0, y1, c1, c2) {
 }
 function treeSVG(x, y, s, dark) {
   var leaf = dark ? '#2e4a2a' : '#4a6a3a', leaf2 = dark ? '#243a22' : '#3a5a30';
-  return R(x - 3 * s, y - 14 * s, 6 * s, 14 * s, '#4a3420') +
-    C(x, y - 18 * s, 9 * s, leaf) + C(x - 6 * s, y - 13 * s, 6 * s, leaf2) +
-    C(x + 6 * s, y - 13 * s, 6 * s, leaf2);
+  var t = R(x - 1.5 * s, y - 8 * s, 3 * s, 8 * s, '#4a3420');
+  return t + R(x - 9 * s, y - 20 * s, 18 * s, 6 * s, leaf2) +
+    R(x - 7 * s, y - 25 * s, 14 * s, 6 * s, leaf) +
+    R(x - 5 * s, y - 30 * s, 10 * s, 6 * s, leaf2) +
+    R(x - 2 * s, y - 34 * s, 4 * s, 5 * s, leaf);
 }
 function fenceSVG(gateOpen) {
   var s = '', x, i;
   for (x = 0; x < 1000; x += 40) {
     if (x > 90 && x < 190) continue;
-    s += R(x, 292, 4, 34, '#5a4028');
+    s += R(x, 250, 4, 34, '#5a4028');
   }
-  s += R(0, 296, 1000, 4, '#4c3620') + R(0, 312, 1000, 4, '#4c3620');
+  s += R(0, 254, 1000, 4, '#4c3620') + R(0, 270, 1000, 4, '#4c3620');
   if (gateOpen) {
-    s += '<polygon points="110,292 118,326 150,322 142,290" fill="#3a3a3a"/>' +
-      R(100, 292, 4, 34, '#2c2c2c');
-    for (i = 0; i < 4; i++) s += R(122 + i * 7, 294, 2, 28, '#4a4a4a');
+    s += '<polygon points="110,250 118,284 150,280 142,248" fill="#3a3a3a"/>' +
+      R(100, 250, 4, 34, '#2c2c2c');
+    for (i = 0; i < 4; i++) s += R(122 + i * 7, 252, 2, 28, '#4a4a4a');
   } else {
-    s += R(104, 292, 4, 34, '#2c2c2c') + R(172, 292, 4, 34, '#2c2c2c');
-    for (i = 0; i < 8; i++) s += R(110 + i * 8, 294, 3, 30, '#3f3f3f');
-    s += R(104, 308, 72, 3, '#222222');
+    s += R(104, 250, 4, 34, '#2c2c2c') + R(172, 250, 4, 34, '#2c2c2c');
+    for (i = 0; i < 8; i++) s += R(110 + i * 8, 252, 3, 30, '#3f3f3f');
+    s += R(104, 266, 72, 3, '#222222');
   }
+  return s;
+}
+function propsSVG(dark) {
+  var wood = dark ? '#3a2a1a' : '#5a3a22', wood2 = dark ? '#2c2014' : '#4c3020';
+  var s = '';
+  var i;
+  for (i = 0; i < 3; i++) s += R(16 + i * 13, 268, 11, 11, wood, ' stroke="' + wood2 + '" stroke-width="1"');
+  for (i = 0; i < 2; i++) s += R(22 + i * 13, 257, 11, 11, wood2, ' stroke="' + wood + '" stroke-width="1"');
+  var bar = dark ? '#4a3a26' : '#6b4a2e', hoop = dark ? '#222222' : '#3a3a3a';
+  s += R(950, 250, 36, 34, bar) + R(950, 250, 36, 4, dark ? '#5a4a30' : '#7a5a38') +
+    R(950, 258, 36, 3, hoop) + R(950, 274, 36, 3, hoop);
   return s;
 }
 function hallSVG(night, n) {
   var win = night ? '#ffd977' : '#9fb6c4';
-  var s = R(360, 120, 280, 180, '#d8c096') + R(360, 120, 280, 8, '#b89a6a');
+  var s = R(360, 110, 280, 150, '#d8c096') + R(360, 110, 280, 8, '#b89a6a');
   var x;
-  for (x = 372; x < 640; x += 40) s += R(x, 128, 3, 172, '#b89a6a');
-  s += '<polygon points="340,120 660,120 500,58" fill="#6b4a2e"/>';
-  s += R(484, 30, 32, 32, '#e8dcc0') + '<polygon points="478,30 522,30 500,10" fill="#6b4a2e"/>' +
-    R(498, 0, 4, 12, '#6b4a2e');
-  [[390, 160], [566, 160], [390, 230], [566, 230]].forEach(function (wpos) {
+  for (x = 372; x < 640; x += 40) s += R(x, 118, 3, 142, '#b89a6a');
+  s += '<polygon points="340,110 660,110 500,48" fill="#6b4a2e"/>';
+  s += R(484, 16, 32, 32, '#e8dcc0') + '<polygon points="476,16 524,16 500,2" fill="#6b4a2e"/>';
+  [[390, 120], [566, 120], [390, 190], [566, 190]].forEach(function (wpos) {
     s += R(wpos[0], wpos[1], 44, 56, win, ' stroke="#4a3020" stroke-width="3"') +
       R(wpos[0] + 21, wpos[1], 2, 56, '#4a3020') + R(wpos[0], wpos[1] + 27, 44, 2, '#4a3020');
   });
-  s += R(480, 230, 40, 70, '#4a3020') + C(500, 200, 8, '#4a3020');
+  s += R(480, 190, 40, 70, '#4a3020') + R(476, 258, 48, 4, '#8a6a42');
   if (night) {
-    s += '<text x="500" y="112" text-anchor="middle" font-size="22" font-family="Georgia,serif" fill="#ffd977">NIGHT ' +
+    s += '<text x="500" y="178" text-anchor="middle" font-size="24" font-family="Georgia,serif" fill="#ffd977">NIGHT ' +
       n + '</text>';
   } else {
-    s += R(448, 200, 104, 24, '#4a3020') +
-      '<text x="500" y="217" text-anchor="middle" font-size="13" font-family="Georgia,serif" fill="#e0a437">TOWN HALL</text>';
+    s += R(448, 158, 104, 24, '#4a3020') +
+      '<text x="500" y="175" text-anchor="middle" font-size="13" font-family="Georgia,serif" fill="#e0a437">TOWN HALL</text>';
   }
   return s;
 }
 function pitSVG(night) {
   var s = '', i, a, rad, px, py;
-  for (i = 0; i < 10; i++) {
-    a = (i / 10) * 360; rad = a * Math.PI / 180;
-    px = 500 + 46 * Math.cos(rad); py = 388 + 16 * Math.sin(rad);
+  for (i = 0; i < 12; i++) {
+    a = (i / 12) * 360; rad = a * Math.PI / 180;
+    px = 500 + 54 * Math.cos(rad); py = 388 + 18 * Math.sin(rad);
     s += '<g transform="rotate(' + a + ' ' + px.toFixed(1) + ' ' + py.toFixed(1) + ')">' +
-      R((px - 8).toFixed(1), (py - 5).toFixed(1), 16, 10, i % 2 ? '#7a7a7a' : '#8a8a8a',
+      R((px - 9).toFixed(1), (py - 6).toFixed(1), 18, 12, i % 2 ? '#7a7a7a' : '#8a8a8a',
         ' stroke="#555555" stroke-width="1"') + '</g>';
   }
-  for (i = 0; i < 6; i++) {
-    a = (i / 6) * 360 + 30; rad = a * Math.PI / 180;
-    px = 500 + 26 * Math.cos(rad); py = 388 + 9 * Math.sin(rad);
+  for (i = 0; i < 8; i++) {
+    a = (i / 8) * 360 + 22; rad = a * Math.PI / 180;
+    px = 500 + 30 * Math.cos(rad); py = 388 + 10 * Math.sin(rad);
     s += '<g transform="rotate(' + a + ' ' + px.toFixed(1) + ' ' + py.toFixed(1) + ')">' +
-      R((px - 6).toFixed(1), (py - 4).toFixed(1), 12, 8, i % 2 ? '#6e6e6e' : '#7e7e7e',
+      R((px - 7).toFixed(1), (py - 4.5).toFixed(1), 14, 9, i % 2 ? '#6e6e6e' : '#7e7e7e',
         ' stroke="#4c4c4c" stroke-width="1"') + '</g>';
   }
-  s += '<g transform="rotate(18 500 384)">' + R(478, 380, 44, 8, '#5a3a22') + '</g>' +
-    '<g transform="rotate(-22 500 384)">' + R(478, 380, 44, 8, '#4c3020') + '</g>';
+  [[15, 48], [-20, 48], [40, 44], [0, 46], [-38, 42]].forEach(function (lg, k) {
+    s += '<g transform="rotate(' + lg[0] + ' 500 382)">' +
+      R(500 - lg[1] / 2, 378, lg[1], 8, k % 2 ? '#4c3020' : '#5a3a22') + '</g>';
+  });
   if (night) {
-    s += '<ellipse cx="500" cy="386" rx="26" ry="6" fill="#5a5a5a"/>';
-    [[488, 384], [496, 382], [504, 384], [512, 383], [500, 386]].forEach(function (e) {
-      s += C(e[0], e[1], 2, '#ff7a3c', ' class="ember"');
+    s += '<ellipse cx="500" cy="384" rx="30" ry="7" fill="#5a5a5a"/>';
+    [[484, 382], [494, 380], [504, 382], [514, 381], [499, 385]].forEach(function (e) {
+      s += C(e[0], e[1], 2.2, '#ff7a3c', ' class="ember"');
     });
-    s += '<path d="M492 378 q4 -14 0 -26 M508 378 q-4 -14 0 -26" stroke="#9aa0a6" stroke-width="3" fill="none" opacity="0.5"/>';
+    s += '<path d="M490 376 q4 -14 0 -26 M510 376 q-4 -14 0 -26" stroke="#9aa0a6" stroke-width="3" fill="none" opacity="0.5"/>';
   } else {
-    s += '<polygon points="488,384 494,356 502,384" fill="#e0662a"/>' +
-      '<polygon points="493,384 497,364 502,384" fill="#f0a03c"/>' +
-      '<polygon points="496,384 498,372 501,384" fill="#f7d774"/>' +
-      '<ellipse cx="498" cy="348" rx="7" ry="10" fill="#b9b9b9" opacity="0.45"/>';
+    s += '<polygon points="470,384 478,364 486,384" fill="#e0662a"/>' +
+      '<polygon points="514,384 522,364 530,384" fill="#e0662a"/>' +
+      '<polygon points="482,384 490,336 498,352 506,336 518,384" fill="#e0662a"/>' +
+      '<polygon points="488,384 493,346 498,356 503,346 512,384" fill="#f0a03c"/>' +
+      '<polygon points="494,384 496,358 499,364 502,358 506,384" fill="#f7d774"/>' +
+      '<ellipse cx="499" cy="328" rx="8" ry="12" fill="#b9b9b9" opacity="0.45"/>';
   }
   return s;
 }
 function sceneryDay() {
   var s = '<defs><linearGradient id="daySky" x1="0" y1="0" x2="0" y2="1">' +
     '<stop offset="0" stop-color="#E8D9AC"/><stop offset="1" stop-color="#C9B183"/></linearGradient></defs>';
-  s += R(0, 0, 1000, 292, 'url(#daySky)');
+  s += R(0, 0, 1000, 250, 'url(#daySky)');
   s += C(840, 70, 44, '#f7ecc8', ' opacity="0.35"') + C(840, 70, 30, '#f7ecc8');
   s += '<ellipse cx="200" cy="70" rx="60" ry="16" fill="#f4ead0" opacity="0.8"/>' +
     '<ellipse cx="700" cy="50" rx="70" ry="14" fill="#f4ead0" opacity="0.7"/>' +
@@ -1102,20 +1154,21 @@ function sceneryDay() {
   var x;
   for (x = 10; x < 1000; x += 46) {
     var h = 34 + ((x * 7) % 22);
-    s += '<polygon points="' + x + ',300 ' + (x + 22) + ',300 ' + (x + 11) + ',' + (300 - h) + '" fill="#5a7048"/>';
+    s += '<polygon points="' + x + ',258 ' + (x + 22) + ',258 ' + (x + 11) + ',' + (258 - h) + '" fill="#5a7048"/>';
   }
   s += hallSVG(false, 0);
-  s += R(0, 290, 1000, 170, '#9a8a6a');
-  s += cobbles(302, 452, '#8a7a5c', '#a8946f');
+  s += R(0, 250, 1000, 210, '#9a8a6a');
+  s += cobbles(262, 452, '#8a7a5c', '#a8946f', 18, 13);
   s += fenceSVG(true);
-  s += treeSVG(70, 300, 2.2, false) + treeSVG(935, 305, 2.6, false) + treeSVG(280, 308, 1.2, false);
+  s += treeSVG(70, 252, 2.2, false) + treeSVG(935, 256, 2.6, false) + treeSVG(280, 258, 1.2, false);
+  s += propsSVG(false);
   s += pitSVG(false);
   return svgWrap(s, 'The town green in full daylight: City Hall, iron gate, cobblestones, trees, stone fire pit');
 }
 function sceneryNight(n) {
   var s = '<defs><linearGradient id="nightSky" x1="0" y1="0" x2="0" y2="1">' +
     '<stop offset="0" stop-color="#0b1030"/><stop offset="1" stop-color="#241a3a"/></linearGradient></defs>';
-  s += R(0, 0, 1000, 292, 'url(#nightSky)');
+  s += R(0, 0, 1000, 250, 'url(#nightSky)');
   var i;
   for (i = 0; i < 46; i++) {
     var sx = (i * 167 + 31) % 1000, sy = (i * 89 + 17) % 250;
@@ -1124,23 +1177,25 @@ function sceneryNight(n) {
   }
   s += C(880, 60, 40, '#e8e4d0', ' opacity="0.25"') + C(880, 60, 24, '#f0ead0');
   s += hallSVG(true, n);
-  s += R(0, 290, 1000, 170, '#33333f');
-  s += cobbles(302, 452, '#2c2c36', '#383842');
+  s += R(0, 250, 1000, 210, '#33333f');
+  s += cobbles(262, 452, '#2c2c36', '#383842', 20, 14);
   s += fenceSVG(false);
-  s += treeSVG(70, 300, 2.2, true) + treeSVG(935, 305, 2.6, true);
+  s += treeSVG(70, 252, 2.2, true) + treeSVG(935, 256, 2.6, true);
+  s += propsSVG(true);
   s += pitSVG(true);
   return svgWrap(s, 'The town green at night: smoking ashes, embers, moon and lit hall windows');
 }
 function torchSVG(x) {
-  return C(x, 228, 26, '#f0a03c', ' opacity="0.18"') +
-    R(x - 3, 250, 6, 90, '#4a3020') +
-    '<polygon points="' + (x - 8) + ',252 ' + x + ',224 ' + (x + 8) + ',252" fill="#e0662a"/>' +
-    '<polygon points="' + (x - 4) + ',252 ' + x + ',236 ' + (x + 4) + ',252" fill="#f7d774"/>';
+  return C(x, 215, 40, '#f0a03c', ' opacity="0.18"') +
+    R(x - 4, 250, 8, 110, '#4a3020') + R(x - 9, 290, 18, 8, '#2c1c10') +
+    '<polygon points="' + (x - 13) + ',252 ' + x + ',196 ' + (x + 13) + ',252" fill="#e0662a"/>' +
+    '<polygon points="' + (x - 8) + ',252 ' + x + ',212 ' + (x + 8) + ',252" fill="#f0a03c"/>' +
+    '<polygon points="' + (x - 4) + ',252 ' + x + ',226 ' + (x + 4) + ',252" fill="#f7d774"/>';
 }
 function scalesSVG() {
-  var s = R(497, 50, 6, 44, '#8a6a2a');
-  s += R(440, 56, 120, 5, '#8a6a2a') + C(500, 50, 5, '#c9a227');
-  [452, 548].forEach(function (px) {
+  var s = R(597, 50, 6, 44, '#8a6a2a');
+  s += R(540, 56, 120, 5, '#8a6a2a') + C(600, 50, 5, '#c9a227');
+  [552, 648].forEach(function (px) {
     s += R(px - 1, 61, 2, 22, '#8a6a2a') +
       '<path d="M' + (px - 14) + ',83 L' + px + ',83 L' + px + ',61 M' + px + ',83 L' + (px + 14) +
       ',83" stroke="#8a6a2a" stroke-width="2" fill="none"/>' +
@@ -1148,17 +1203,24 @@ function scalesSVG() {
   });
   return s;
 }
+function cherubSVG(mx, my, r) {
+  return C(mx, my, r, '#6b4222', ' stroke="#c9a227" stroke-width="2"') +
+    C(mx, my, r * 0.55, '#e8c39e') +
+    R(mx - r * 0.22, my - r * 0.12, r * 0.16, r * 0.16, '#241a10') +
+    R(mx + r * 0.06, my - r * 0.12, r * 0.16, r * 0.16, '#241a10') +
+    '<path d="M' + (mx - r * 0.25) + ',' + (my + r * 0.2) + ' q' + (r * 0.25) + ',' + (r * 0.2) + ' ' +
+    (r * 0.5) + ',0" stroke="#241a10" stroke-width="1.6" fill="none"/>';
+}
 function benchSVG() {
-  var s = R(370, 192, 260, 10, '#5a3820');
-  s += R(380, 200, 240, 70, '#4a2c16');
-  s += R(380, 200, 240, 4, '#c9a227');
-  [420, 500, 580].forEach(function (mx) {
-    s += C(mx, 235, 14, '#6b4222', ' stroke="#c9a227" stroke-width="2"') + C(mx, 235, 5, '#8a5f30');
+  var s = R(330, 170, 340, 12, '#5a3820');
+  s += R(340, 180, 320, 90, '#4a2c16');
+  s += R(340, 180, 320, 5, '#c9a227');
+  s += R(352, 192, 296, 64, 'none', ' stroke="#6b4222" stroke-width="2"');
+  [400, 500, 600].forEach(function (mx) { s += cherubSVG(mx, 225, 20); });
+  [450, 550].forEach(function (rx) {
+    s += C(rx, 225, 10, 'none', ' stroke="#c9a227" stroke-width="2"') + C(rx, 225, 3.5, '#c9a227');
   });
-  [460, 540].forEach(function (rx) {
-    s += C(rx, 235, 9, 'none', ' stroke="#c9a227" stroke-width="2"') + C(rx, 235, 3, '#c9a227');
-  });
-  s += '<path d="M390 258 q20 -10 40 0 M570 258 q20 -10 40 0" stroke="#c9a227" stroke-width="2" fill="none"/>';
+  s += '<path d="M360 258 q20 -10 40 0 M600 258 q20 -10 40 0" stroke="#c9a227" stroke-width="2" fill="none"/>';
   return s;
 }
 function cellSVG() {
@@ -1176,18 +1238,41 @@ function benchPlanksSVG(lay) {
   var s = '';
   lay.rows.forEach(function (ry) {
     var py = Math.round(ry * 4.6);
-    [[60, 400], [600, 940]].forEach(function (blk) {
-      s += R(blk[0], py, blk[1] - blk[0], 11, '#5a3820', ' stroke="#3a2412" stroke-width="1"') +
-        R(blk[0] + 30, py + 11, 9, 52, '#4a3020') + R(blk[1] - 39, py + 11, 9, 52, '#4a3020');
+    [[60, 370], [630, 940]].forEach(function (blk) {
+      var w = blk[1] - blk[0];
+      s += R(blk[0], py - 66, w, 12, '#5a3820', ' stroke="#3a2412" stroke-width="1"') +
+        R(blk[0] + 14, py - 66, 9, 66, '#4a3020') + R(blk[1] - 23, py - 66, 9, 66, '#4a3020') +
+        R(blk[0], py, w, 11, '#5a3820', ' stroke="#3a2412" stroke-width="1"') +
+        R(blk[0] + 30, py + 44, 9, 26, '#4a3020') + R(blk[1] - 39, py + 44, 9, 26, '#4a3020');
     });
   });
   return s;
 }
+/* Bench fronts drawn OVER the seated voters, so the seat plank cuts at the hip. */
+function benchFrontOverlaySVG(lay) {
+  var s = '';
+  lay.rows.forEach(function (ry) {
+    var py = Math.round(ry * 4.6);
+    [[60, 370], [630, 940]].forEach(function (blk) {
+      var w = blk[1] - blk[0], x;
+      s += R(blk[0], py + 11, w, 33, '#4a2c16') + R(blk[0], py + 11, w, 3, '#5a3a22');
+      for (x = blk[0] + 40; x < blk[1] - 10; x += 60) s += R(x, py + 14, 3, 27, '#3a2012');
+    });
+  });
+  return '<svg class="benchfront" viewBox="0 0 1000 460" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' + s + '</svg>';
+}
 function sceneryCourt(accName, lay) {
   var s = R(0, 0, 1000, 460, '#3a2418');
-  var x;
+  var x, y;
   for (x = 40; x < 1000; x += 80) s += R(x, 0, 4, 380, '#33200f');
+  for (x = 100; x < 1000; x += 120) s += R(x, 60, 4, 308, '#2c1c10');
+  s += R(0, 368, 1000, 8, '#1a0f08');
   s += R(0, 380, 1000, 80, '#241610');
+  for (y = 388; y < 460; y += 16) {
+    s += R(0, y, 1000, 2, '#1a0f08');
+    var jx = ((y * 37) % 900) + 20;
+    s += R(jx, y, 2, 16, '#1a0f08') + R((jx + 430) % 960 + 10, y, 2, 16, '#1a0f08');
+  }
   s += '<text x="500" y="46" text-anchor="middle" font-size="30" font-family="Georgia,serif" fill="#e0a437">THE TRIAL OF ' +
     esc(accName).toUpperCase() + '</text>';
   s += R(820, 70, 110, 130, '#0d1430', ' stroke="#5a422a" stroke-width="6"') +
@@ -1195,7 +1280,7 @@ function sceneryCourt(accName, lay) {
   s += scalesSVG();
   s += benchSVG();
   s += benchPlanksSVG(lay);
-  s += torchSVG(46) + torchSVG(954);
+  s += torchSVG(15) + torchSVG(985);
   s += cellSVG();
   return svgWrap(s, 'The courtroom: the accused in an iron-gray cell, the carved bench, torchlight');
 }
