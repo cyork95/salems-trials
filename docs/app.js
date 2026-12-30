@@ -781,15 +781,18 @@ function spriteSVG(p, ghost, forceVariant) {
   var a = p.personality ? p.personality.a : 'none';
   var s = '';
   s += R(9, 25, 2, 5, dark) + R(13, 25, 2, 5, dark);
+  s += R(8, 28, 3, 2, '#1a1210') + R(12, 28, 3, 2, '#1a1210');
   s += R(5, 13, 2, 8, coat) + R(17, 13, 2, 8, coat);
+  s += R(5, 21, 2, 2, skin) + R(17, 21, 2, 2, skin);
   s += R(7, 12, 10, 13, coat) + R(14, 12, 3, 13, coatD);
   s += R(7, 22, 10, 3, coatD);
+  s += R(10, 13, 6, 8, ghost ? '#dfe9ee' : '#e8dcc0');
+  s += R(10, 19, 6, 2, ghost ? '#b9c6cc' : '#d8ccb0');
   s += R(7, 18, 10, 1, ghost ? '#8a979e' : '#3a2a1a');
-  s += R(11, 14, 1, 1, '#e0a437') + R(11, 16, 1, 1, '#e0a437');
+  s += R(11, 14, 1, 1, '#8a6a2a') + R(11, 16, 1, 1, '#8a6a2a');
   s += R(9, 12, 6, 1, coatD);
   s += R(9, 5, 6, 6, skin);
-  s += R(10, 7, 1, 1, '#241a10') + R(13, 7, 1, 1, '#241a10');
-  if (!ghost) s += R(10, 6, 1, 1, '#2a1c10') + R(13, 6, 1, 1, '#2a1c10');
+  s += R(9, 7, 3, 2, '#241a10') + R(12, 7, 3, 2, '#241a10');
   if (v !== 4 && a !== 'gbeard') s += R(11, 9, 2, 1, ghost ? '#9fb2b9' : '#7a4a3a');
   if (a !== 'nightcap' && a !== 'tallhat') s += hatSVG(v, coat, coatD, skin);
   else s += accessorySVG(a, coat, skin, p.model);
@@ -850,12 +853,11 @@ function say(html, cls) {
 function nameChip(p) {
   return '<div class="who">' + esc(p.first) + '</div><div class="badge">' + esc(modelBadge(p.model)) + '</div>';
 }
-function daySeatHTML(p, pos, speaking, chipUp) {
-  var up = chipUp && p.alive && !pos.behind;
+function daySeatHTML(p, pos, speaking) {
   var cls = 'seat' + (p.alive ? '' : ' dead') + (speaking ? ' speaking' : '') +
-    (pos.behind ? ' behind' : '') + (up ? ' up' : '');
+    (pos.behind ? ' behind' : '') + (pos.inner ? ' inner' : '');
   var inner = p.alive ? spriteSVG(p, false) + nameChip(p)
-    : '<div class="ghost">' + spriteSVG(p, true) + '</div>' + stoneSVG() + nameChip(p);
+    : '<div class="ghost">' + spriteSVG(p, true) + '</div>' + nameChip(p);
   return '<div class="' + cls + '" data-seat="' + p.seat + '" style="left:' + pos.x.toFixed(1) +
     '%;top:' + pos.y.toFixed(1) + '%;width:' + pos.w + '%">' + inner + '</div>';
 }
@@ -866,32 +868,76 @@ function voterSeatHTML(v, x, y, w, speaking) {
     '" style="left:' + x.toFixed(1) + '%;top:' + y.toFixed(1) + '%;width:' + w + '%">' +
     '<div class="vchip ' + vc + '">' + vl + '</div>' + spriteSVG(v, false) + '</div>';
 }
+/* Corrective round C1: grave stones render as scenery behind the seats
+   (one layer, grounded at each dead villager's anchor) instead of inside
+   the seat boxes, so dead boxes match living boxes and ghosts overlap
+   nothing. Ghosts hover in front of their own stones. */
+function deadStonesHTML() {
+  var s = '';
+  G.players.forEach(function (p) {
+    if (p.alive) return;
+    var pos = dayPosFor(p.seat, G.size);
+    s += '<div class="dead-stone" style="left:' + pos.x.toFixed(1) + '%;top:' + pos.y.toFixed(1) +
+      '%;width:' + (pos.w * 0.54).toFixed(2) + '%">' + stoneSVG() + '</div>';
+  });
+  return s;
+}
 function ghostBarHTML() {
   return '<aside class="ghostbar" aria-label="Graveyard talk"><h4>Graveyard talk</h4><div class="glines">' +
     G.deadChat.map(function (g) {
       return '<div class="gline"><b>' + esc(g.name) + ':</b> ' + esc(g.text) + '</div>';
     }).join('') + '</div></aside>';
 }
-/* The speech bubble sits beside the current speaker with a short tail;
-   never a fixed box with a long roaming arrow. */
-function bubbleHTML(sp, text) {
-  if (sp.y < 70 || sp.behind) {
-    var sideLeft = sp.x < 50 ? sp.x + 7 : sp.x - 37;
-    sideLeft = Math.max(1, Math.min(68, sideLeft));
-    var sideTop = Math.max(1, Math.min(62, sp.y - 12));
-    var sideCls = sp.x < 50 ? ' tail-l' : ' tail-r';
-    return '<div class="bubble' + sideCls + '" style="left:' + sideLeft.toFixed(1) + '%;top:' +
-      sideTop.toFixed(1) + '%;width:30%">' + '<div class="btail"></div>' +
+/* Corrective round C2: the speech bubble is placed geometrically. Every
+   candidate box is tested against every sprite/chip blocker rect and the
+   first clear one wins; the sky strip above the scene is the fallback. */
+function rectsHit(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+function boxClear(b, blocks) {
+  for (var i = 0; i < blocks.length; i++) if (rectsHit(b, blocks[i])) return false;
+  return true;
+}
+/* Sprite+chip blocker rects for the day ring, in stage % coords. The seat
+   box holds sprite above its anchor plus chips; the speaker is skipped so
+   the bubble may sit beside them. */
+function dayBlockers(skipSeat) {
+  var blocks = [];
+  for (var i = 0; i < G.size; i++) {
+    if (i === skipSeat) continue;
+    var p = dayPosFor(i, G.size);
+    var sh = p.w * 2.7 + 7;
+    blocks.push({ x: p.x - p.w / 2 - 0.6, y: p.y - sh, w: p.w + 1.2, h: sh });
+  }
+  return blocks;
+}
+function bubbleHTML(sp, text, seat) {
+  var blocks = dayBlockers(seat);
+  var estH = Math.max(12, Math.min(26, 6 + Math.ceil(text.length / 42) * 4));
+  var selfH = (sp.w || 6) * 2.7 + 7;
+  var cands = [
+    { x: sp.x + 6, y: sp.y - estH - 8, tail: ' tail-l', side: true },
+    { x: sp.x - 36, y: sp.y - estH - 8, tail: ' tail-r', side: true },
+    { x: sp.x - 15, y: sp.y - selfH - estH - 2, tail: ' tail-t' },
+    { x: sp.x - 15, y: 2, tail: ' tail-t' }
+  ];
+  var pick = cands[cands.length - 1];
+  for (var i = 0; i < cands.length; i++) {
+    var c = {
+      x: Math.max(1, Math.min(69, cands[i].x)),
+      y: Math.max(1, Math.min(92 - estH, cands[i].y)), w: 30, h: estH
+    };
+    if (boxClear(c, blocks)) { pick = cands[i]; pick.x = c.x; pick.y = c.y; break; }
+  }
+  var left = Math.max(1, Math.min(69, pick.x));
+  var top = Math.max(1, Math.min(92 - estH, pick.y));
+  if (pick.side) {
+    return '<div class="bubble' + pick.tail + '" style="left:' + left.toFixed(1) + '%;top:' +
+      top.toFixed(1) + '%;width:30%">' + '<div class="btail"></div>' +
       '<div class="btext">' + esc(text) + '</div></div>';
   }
-  var left = sp.x < 50 ? sp.x + 6 : sp.x - 42;
-  left = Math.max(1, Math.min(63, left));
-  var above = sp.y >= 50;
-  var top = above ? sp.y - 34 : sp.y + 3;
-  top = Math.max(1, Math.min(60, top));
   var tx = Math.max(6, Math.min(88, sp.x - left));
-  var tailCls = above ? ' tail-b' : ' tail-t';
-  return '<div class="bubble' + tailCls + '" style="left:' + left.toFixed(1) + '%;top:' + top.toFixed(1) + '%">' +
+  return '<div class="bubble' + pick.tail + '" style="left:' + left.toFixed(1) + '%;top:' + top.toFixed(1) + '%">' +
     '<div class="btail" style="left:' + tx.toFixed(1) + '%"></div>' +
     '<div class="btext">' + esc(text) + '</div></div>';
 }
@@ -907,17 +953,18 @@ function paintSceneV6(mode, caption, highlightSeat, accusedSeat, bubbleText) {
     var acc = G.players[accusedSeat];
     var voters = living(G).filter(function (p) { return p.seat !== accusedSeat; });
     var lay = courtLayout(voters, G.size);
-    stage = sceneryCourt(acc ? acc.name : 'no one', lay);
+    var pews = lay.left.concat(lay.right);
+    stage = sceneryCourt(acc ? acc.name : 'no one', lay, pews);
     var mag = G.players.filter(function (p) { return p.alive && p.revealed && p.role === 'Mayor'; })[0];
     if (mag) {
       seats += '<div class="seat mag' + (mag.seat === highlightSeat ? ' speaking' : '') + '" data-seat="' +
         mag.seat + '" style="left:52%;top:43%;width:8.5%">' + spriteSVG(mag, false, 6) +
         '<div class="who">Magistrate — Mayor ' + esc(mag.first) + ' · ' + esc(modelBadge(mag.model)) + '</div></div>';
     }
-    lay.left.concat(lay.right).forEach(function (s) {
+    pews.forEach(function (s) {
       seats += voterSeatHTML(s.p, s.x, s.y, s.w, s.p.seat === highlightSeat);
     });
-    over = '<div class="benchfront-overlay">' + benchFrontOverlaySVG(lay) + '</div>';
+    over = '<div class="benchfront-overlay">' + benchFrontOverlaySVG(lay, pews) + '</div>';
     if (acc) {
       seats += '<div class="seat accused' + (acc.seat === highlightSeat ? ' speaking' : '') + '" data-seat="' +
         acc.seat + '" style="left:50%;top:88%;width:7%">' + spriteSVG(acc, false) + '</div>';
@@ -931,28 +978,12 @@ function paintSceneV6(mode, caption, highlightSeat, accusedSeat, bubbleText) {
     }
   } else {
     scene.className = 'scene scene-day' + bedlam;
-    stage = sceneryDay();
-    var chipUpSeats = {};
-    if (highlightSeat != null && highlightSeat >= 0) {
-      if (G.size >= 30) {
-        if (highlightSeat < 12) {
-          chipUpSeats[(highlightSeat + 11) % 12] = 1;
-          chipUpSeats[(highlightSeat + 1) % 12] = 1;
-        } else {
-          var o = highlightSeat - 12;
-          chipUpSeats[12 + ((o + 17) % 18)] = 1;
-          chipUpSeats[12 + ((o + 1) % 18)] = 1;
-        }
-      } else {
-        chipUpSeats[(highlightSeat + G.size - 1) % G.size] = 1;
-        chipUpSeats[(highlightSeat + 1) % G.size] = 1;
-      }
-    }
+    stage = sceneryDay() + deadStonesHTML();
     G.players.forEach(function (p) {
-      seats += daySeatHTML(p, dayPosFor(p.seat, G.size), p.seat === highlightSeat, !!chipUpSeats[p.seat]);
+      seats += daySeatHTML(p, dayPosFor(p.seat, G.size), p.seat === highlightSeat);
     });
     if (bubbleText != null && highlightSeat != null && highlightSeat >= 0) {
-      bubble = bubbleHTML(dayPosFor(highlightSeat, G.size), bubbleText);
+      bubble = bubbleHTML(dayPosFor(highlightSeat, G.size), bubbleText, highlightSeat);
     }
   }
   scene.innerHTML = '<div class="scene-caption">' + esc(caption) + '</div>' +
@@ -967,66 +998,138 @@ function paintSceneOLD(mode, caption, highlightSeat, accusedSeat) {
   /* retired body removed; the function returns above. */
 }
 /* ---------------- v6 seat layouts (percent coords, stage is 1000x460) ---------------- */
-/* Equal-arc-length placement around an ellipse (percent coords on the
-   1000x460 stage; arc measured in stage units so spacing is even even
-   where the ellipse curves hardest). Angles in screen degrees (90 = bottom). */
-function arcPoints(cx, cy, rx, ry, a0, a1, n, closed) {
-  var S = 720, pts = [], i, a, rad, x, y, px = null, py = null, total = 0;
+/* Corrective round C1: seats spread along the arc so every pair of seat
+   anchors stands at least minD px apart (Euclidean, at the 1280x900 audit
+   viewport; % geometry scales proportionally). Arclength-even placement
+   still stacks neighbours on a skinny ellipse's sides, so 1-D repulsion
+   along the arc pushes close pairs apart until minD holds or 400 passes
+   run. Endpoints stay pinned so the front-centre gap never drifts; seat
+   order never changes. Deterministic: same inputs, same ring. */
+var __spreadCache = {};
+function spreadSeats(n, cx, cy, rx, ry, a0, a1, closed, minD) {
+  var key = [n, cx, cy, rx, ry, a0, a1, closed, minD].join('|');
+  if (__spreadCache[key]) return __spreadCache[key];
+  var ASPX = 10.16, ASPY = 4.67, S = 720, i, a, rad;
+  var sx = [], sy = [], cum = [], total = 0;
   for (i = 0; i <= S; i++) {
     a = a0 + (a1 - a0) * i / S; rad = a * Math.PI / 180;
-    x = (cx + rx * Math.cos(rad)) * 10; y = (cy + ry * Math.sin(rad)) * 4.6;
-    if (px !== null) total += Math.sqrt((x - px) * (x - px) + (y - py) * (y - py));
-    pts.push({ x: x, y: y, len: total }); px = x; py = y;
+    sx.push((cx + rx * Math.cos(rad)) * ASPX); sy.push((cy + ry * Math.sin(rad)) * ASPY);
+    if (i > 0) total += Math.hypot(sx[i] - sx[i - 1], sy[i] - sy[i - 1]);
+    cum.push(total);
   }
-  var out = [], k = 0;
-  for (i = 0; i < n; i++) {
-    var target = closed ? total * i / n : total * (n === 1 ? 0.5 : i / (n - 1));
-    while (k < S && pts[k + 1].len < target) k++;
-    out.push({ x: pts[k].x / 10, y: pts[k].y / 4.6, w: 0, behind: false });
+  function posAt(len) {
+    len = Math.max(0, Math.min(total, len));
+    var k = 0;
+    while (k < S && cum[k + 1] < len) k++;
+    var span = cum[k + 1] - cum[k], t = span > 0 ? (len - cum[k]) / span : 0;
+    return { x: (sx[k] + (sx[k + 1] - sx[k]) * t) / ASPX, y: (sy[k] + (sy[k + 1] - sy[k]) * t) / ASPY };
   }
+  /* Closed rings: pin both ends of the cut at the bottom of the ring so the
+     wrap-adjacent pair keeps its full even step; repulsion would otherwise
+     drag them together around the cut. */
+  var pinLast = closed ? total * (n - 1) / n : total;
+  function relax(seed) {
+    var s = [], j;
+    var step = closed ? total / n : total / (n === 1 ? 1 : n - 1);
+    for (j = 0; j < n; j++) {
+      var v = (closed ? total * j / n : total * (n === 1 ? 0.5 : j / (n - 1))) + seed * step * 0.8;
+      if (closed) { if (j === 0) v = 0; if (j === n - 1) v = pinLast; }
+      else { if (j === 0) v = 0; if (j === n - 1) v = total; }
+      if (j > 0 && v < s[j - 1]) v = s[j - 1];
+      if (!closed && j === n - 1) v = total;
+      if (closed && j === n - 1) v = pinLast;
+      s.push(v);
+    }
+    for (var it = 0; it < 400; it++) {
+      var ok = true;
+      for (var p = 0; p < n; p++) for (var q = p + 1; q < n; q++) {
+        var A = posAt(s[p]), B = posAt(s[q]);
+        var d = Math.hypot((A.x - B.x) * ASPX, (A.y - B.y) * ASPY);
+        if (d < minD) {
+          ok = false;
+          var push = (minD - d) / 2, dir = s[p] <= s[q] ? 1 : -1;
+          var np = s[p] - dir * push, nq = s[q] + dir * push;
+          if (p === 0) np = s[p];
+          if (q === n - 1) nq = (closed ? pinLast : s[q]);
+          if (np < 0) np = 0; if (nq > total) nq = total;
+          if (np > s[q]) np = s[q]; if (nq < s[p]) nq = s[p];
+          if (p > 0 && np < s[p - 1]) np = s[p - 1];
+          if (q < n - 1 && nq > s[q + 1]) nq = s[q + 1];
+          s[p] = np; s[q] = nq;
+        }
+      }
+      if (ok) break;
+    }
+    return s;
+  }
+  /* Deterministic multi-start: one relaxation can strand in a local minimum
+     on tight rings, so try several evenly-offset starts and keep the best. */
+  var bestS = null, bestBad = 1e9, bestMin = -1, st;
+  for (st = 0; st < 6; st++) {
+    var cand = relax(st / 6), bad = 0, minPair = 1e9;
+    for (var m = 0; m < n; m++) for (var o = m + 1; o < n; o++) {
+      var U = posAt(cand[m]), V = posAt(cand[o]);
+      var dd = Math.hypot((U.x - V.x) * ASPX, (U.y - V.y) * ASPY);
+      if (dd < minD - 1) bad++;
+      if (dd < minPair) minPair = dd;
+    }
+    if (bad < bestBad || (bad === bestBad && minPair > bestMin)) { bestBad = bad; bestMin = minPair; bestS = cand; }
+    if (bestBad === 0) break;
+  }
+  var out = bestS.map(function (v) { var P = posAt(v); return { x: P.x, y: P.y, w: 0, behind: false }; });
+  __spreadCache[key] = out;
   return out;
 }
-function ringLayout(n, cx, cy, rx, ry, gapDeg, w) {
-  var out = arcPoints(cx, cy, rx, ry, 90 + gapDeg, 450 - gapDeg, n, false);
+function ringLayout(n, cx, cy, rx, ry, gapDeg, w, minD) {
+  var out = spreadSeats(n, cx, cy, rx, ry, 90 + gapDeg, 450 - gapDeg, false, minD);
   var best = 0;
   out.forEach(function (p, i) { p.w = w; if (p.y < out[best].y) best = i; });
   out[best].behind = true;
   return out;
 }
-function fullRing(n, cx, cy, rx, ry, w) {
-  var out = arcPoints(cx, cy, rx, ry, -90, 270, n, true);
-  out.forEach(function (p) { p.w = w; });
+function fullRing(n, cx, cy, rx, ry, w, minD) {
+  /* Cut at the bottom vertex (90 == 450): the pinned wrap-adjacent pair
+     flanks front-centre, where the ring is flattest, instead of crowding
+     the top vertex against the outer behind-seat. */
+  var out = spreadSeats(n, cx, cy, rx, ry, 90, 450, true, minD);
+  out.forEach(function (p) { p.w = w; p.inner = true; });
   return out;
 }
-/* Day: a wide ring around the pit, front-centre left empty; the topmost
-   seat sits behind the fire with its label above its head. Bedlam 30:
-   an inner ring of 12 plus an outer ring of 18, both with smaller sprites. */
+/* Day: rings around the pit, front-centre left empty; the topmost outer
+   seat sits behind the fire. Corrective round C1: a single skinny ring
+   stacks second-neighbours on its sides (their boxes are taller than the
+   side step), so crowded tables split into an inner plus an outer ring and
+   sprites shrink with crowding. Seat indices below the inner count sit
+   inside; the rest ring outside. */
 function dayLayout(n) {
   if (n >= 30) {
-    return { rings: true, inner: fullRing(12, 50, 84.5, 14, 8, 4.0), outer: ringLayout(18, 50, 79.5, 40, 15, 30, 6.2) };
+    return { rings: true, inner: fullRing(10, 50, 87, 19, 9.5, 3.0, 74), outer: ringLayout(20, 50, 78, 48, 17, 30, 3.5, 82) };
   }
-  var w = n <= 7 ? 8.2 : n <= 9 ? 7.6 : n <= 11 ? 6.8 : 5.6;
-  return { rings: false, single: ringLayout(n, 50, 83, 32, 11, 30, w) };
+  if (n <= 7) return { rings: false, single: ringLayout(n, 50, 80, 32, 14, 30, 5.8, 126) };
+  if (n <= 9) return { rings: true, inner: fullRing(4, 50, 87, 15, 8, 3.0, 84), outer: ringLayout(5, 50, 79, 40, 16, 45, 5.2, 112) };
+  if (n <= 11) return { rings: true, inner: fullRing(4, 50, 87, 15, 8, 3.0, 84), outer: ringLayout(7, 50, 79, 40, 16, 45, 5.2, 112) };
+  return { rings: true, inner: fullRing(6, 50, 87, 20, 9, 2.8, 94), outer: ringLayout(9, 50, 77.5, 41, 16, 45, 4.6, 108) };
 }
 function dayPosFor(seat, n) {
   var lay = dayLayout(n);
   if (!lay.rings) return lay.single[seat];
-  return seat < 12 ? lay.inner[seat] : lay.outer[seat - 12];
+  return seat < lay.inner.length ? lay.inner[seat] : lay.outer[seat - lay.inner.length];
 }
-/* Court: accused in the cell; voters on benches, alternating left/right
-   blocks, two rows per side (three for 15-seat and Bedlam games). */
+/* Court: the accused in the cell; voters sit IN box pews, alternating
+   left/right blocks, two rows per side (three for 15-seat and Bedlam
+   games). Short rows align to the same left-hand columns so every back
+   foot lands on a pew front. */
 function courtLayout(voters, size) {
   var left = [], right = [];
   voters.forEach(function (v, k) { ((k % 2 === 0) ? left : right).push(v); });
-  var rows = size >= 15 ? [54, 72, 90] : [60, 84];
-  var w = size >= 30 ? 4.2 : size >= 15 ? 4.6 : size <= 9 ? 6.5 : 5.6;
+  var rows = size >= 15 ? [46, 68, 90] : [60, 88];
+  var w = size >= 15 ? 3.8 : 5.6;
   function place(list, x0, x1) {
     var perRow = Math.ceil(list.length / rows.length), out = [];
     list.forEach(function (v, k) {
       var row = Math.floor(k / perRow), col = k % perRow;
-      var inRow = Math.min(perRow, list.length - row * perRow);
-      var x = inRow === 1 ? (x0 + x1) / 2 : x0 + (x1 - x0) * (col / Math.max(1, inRow - 1));
-      out.push({ p: v, x: x, y: rows[row] + 5, w: w });
+      var x = x0 + (x1 - x0) * (col / Math.max(1, perRow - 1));
+      out.push({ p: v, x: x, y: rows[row] + 5.2, w: w });
     });
     return out;
   }
@@ -1051,7 +1154,7 @@ function cobbles(y0, y1, c1, c2, dx, dy) {
 }
 function treeSVG(x, y, s, dark) {
   var leaf = dark ? '#2e4a2a' : '#4a6a3a', leaf2 = dark ? '#243a22' : '#3a5a30';
-  var t = R(x - 1.5 * s, y - 8 * s, 3 * s, 8 * s, '#4a3420');
+  var t = R(x - 1.5 * s, y - 22 * s, 3 * s, 22 * s, '#4a3420');
   return t + R(x - 9 * s, y - 20 * s, 18 * s, 6 * s, leaf2) +
     R(x - 7 * s, y - 25 * s, 14 * s, 6 * s, leaf) +
     R(x - 5 * s, y - 30 * s, 10 * s, 6 * s, leaf2) +
@@ -1192,31 +1295,18 @@ function torchSVG(x) {
     '<polygon points="' + (x - 8) + ',252 ' + x + ',212 ' + (x + 8) + ',252" fill="#f0a03c"/>' +
     '<polygon points="' + (x - 4) + ',252 ' + x + ',226 ' + (x + 4) + ',252" fill="#f7d774"/>';
 }
-function scalesSVG() {
-  var s = R(597, 50, 6, 44, '#8a6a2a');
-  s += R(540, 56, 120, 5, '#8a6a2a') + C(600, 50, 5, '#c9a227');
-  [552, 648].forEach(function (px) {
-    s += R(px - 1, 61, 2, 22, '#8a6a2a') +
-      '<path d="M' + (px - 14) + ',83 L' + px + ',83 L' + px + ',61 M' + px + ',83 L' + (px + 14) +
-      ',83" stroke="#8a6a2a" stroke-width="2" fill="none"/>' +
-      '<ellipse cx="' + px + '" cy="86" rx="14" ry="4" fill="#c9a227"/>';
-  });
-  return s;
-}
-function cherubSVG(mx, my, r) {
+/* Scales emblem removed per corrective round C5: no scales glyph anywhere. */
+function rosetteSVG(mx, my, r) {
   return C(mx, my, r, '#6b4222', ' stroke="#c9a227" stroke-width="2"') +
-    C(mx, my, r * 0.55, '#e8c39e') +
-    R(mx - r * 0.22, my - r * 0.12, r * 0.16, r * 0.16, '#241a10') +
-    R(mx + r * 0.06, my - r * 0.12, r * 0.16, r * 0.16, '#241a10') +
-    '<path d="M' + (mx - r * 0.25) + ',' + (my + r * 0.2) + ' q' + (r * 0.25) + ',' + (r * 0.2) + ' ' +
-    (r * 0.5) + ',0" stroke="#241a10" stroke-width="1.6" fill="none"/>';
+    C(mx, my, r * 0.62, 'none', ' stroke="#c9a227" stroke-width="1.4"') +
+    C(mx, my, r * 0.3, '#8a5f30') + C(mx, my, r * 0.12, '#c9a227');
 }
 function benchSVG() {
   var s = R(330, 170, 340, 12, '#5a3820');
   s += R(340, 180, 320, 90, '#4a2c16');
   s += R(340, 180, 320, 5, '#c9a227');
   s += R(352, 192, 296, 64, 'none', ' stroke="#6b4222" stroke-width="2"');
-  [400, 500, 600].forEach(function (mx) { s += cherubSVG(mx, 225, 20); });
+  [400, 500, 600].forEach(function (mx) { s += rosetteSVG(mx, 225, 19); });
   [450, 550].forEach(function (rx) {
     s += C(rx, 225, 10, 'none', ' stroke="#c9a227" stroke-width="2"') + C(rx, 225, 3.5, '#c9a227');
   });
@@ -1234,34 +1324,41 @@ function barsOverlaySVG() {
   for (var x = 4; x < 132; x += 20) s += R(x, 0, 7, 152, '#9aa0a8') + R(x, 0, 2, 152, '#c5ccd2');
   return '<svg class="bars" viewBox="0 0 132 152" preserveAspectRatio="none" aria-hidden="true">' + s + '</svg>';
 }
-function benchPlanksSVG(lay) {
+function benchPlanksSVG(lay, seats) {
   var s = '';
   lay.rows.forEach(function (ry) {
     var py = Math.round(ry * 4.6);
     [[60, 370], [630, 940]].forEach(function (blk) {
       var w = blk[1] - blk[0];
-      s += R(blk[0], py - 66, w, 12, '#5a3820', ' stroke="#3a2412" stroke-width="1"') +
-        R(blk[0] + 14, py - 66, 9, 66, '#4a3020') + R(blk[1] - 23, py - 66, 9, 66, '#4a3020') +
-        R(blk[0], py, w, 11, '#5a3820', ' stroke="#3a2412" stroke-width="1"') +
-        R(blk[0] + 30, py + 30, 9, 22, '#4a3020') + R(blk[1] - 39, py + 30, 9, 22, '#4a3020');
+      s += R(blk[0], py - 64, w, 12, '#5a3820', ' stroke="#3a2412" stroke-width="1"') +
+        R(blk[0] + 14, py - 64, 9, 64, '#4a3020') + R(blk[1] - 23, py - 64, 9, 64, '#4a3020') +
+        R(blk[0], py, w, 11, '#5a3820', ' stroke="#3a2412" stroke-width="1"');
     });
+  });
+  seats.forEach(function (st) {
+    var cx = Math.round(st.x * 10);
+    s += '<ellipse cx="' + cx + '" cy="454" rx="' + Math.round(st.w * 5 + 6) +
+      '" ry="5" fill="#000000" opacity="0.3"/>';
   });
   return s;
 }
-/* Bench fronts drawn OVER the seated voters, so the seat plank cuts at the hip. */
-function benchFrontOverlaySVG(lay) {
+/* Box-pew fronts, one per voter, drawn OVER the seated voters: backrest
+   behind the shoulders, plank at the hip, and the front panel hiding
+   legs and feet entirely, grounded on the courtroom floor. */
+function benchFrontOverlaySVG(lay, seats) {
   var s = '';
-  lay.rows.forEach(function (ry) {
-    var py = Math.round(ry * 4.6);
-    [[60, 370], [630, 940]].forEach(function (blk) {
-      var w = blk[1] - blk[0], x;
-      s += R(blk[0], py + 11, w, 19, '#4a2c16') + R(blk[0], py + 11, w, 3, '#5a3a22');
-      for (x = blk[0] + 40; x < blk[1] - 10; x += 60) s += R(x, py + 14, 3, 13, '#3a2012');
-    });
+  seats.forEach(function (st) {
+    var wpx = Math.round(st.w * 10), pw = wpx + 14;
+    var cx = Math.round(st.x * 10), x0 = cx - Math.round(pw / 2);
+    var py = Math.round((st.y - 5.2) * 4.6), top = py + 8, h = 452 - top;
+    s += '<g data-seat="' + st.p.seat + '">' +
+      R(x0, top, pw, h, '#4a2c16') + R(x0, top, pw, 4, '#5a3a22') +
+      R(x0 + 5, top + 6, 3, h - 12, '#3a2012') + R(x0 + pw - 8, top + 6, 3, h - 12, '#3a2012') +
+      R(x0, 440, pw, 12, '#2c1c10') + '</g>';
   });
   return '<svg class="benchfront" viewBox="0 0 1000 460" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' + s + '</svg>';
 }
-function sceneryCourt(accName, lay) {
+function sceneryCourt(accName, lay, seats) {
   var s = R(0, 0, 1000, 460, '#3a2418');
   var x, y;
   for (x = 40; x < 1000; x += 80) s += R(x, 0, 4, 380, '#33200f');
@@ -1277,9 +1374,8 @@ function sceneryCourt(accName, lay) {
     esc(accName).toUpperCase() + '</text>';
   s += R(820, 70, 110, 130, '#0d1430', ' stroke="#5a422a" stroke-width="6"') +
     C(875, 115, 18, '#e8e4d0') + R(870, 70, 4, 130, '#5a422a') + R(820, 130, 110, 4, '#5a422a');
-  s += scalesSVG();
   s += benchSVG();
-  s += benchPlanksSVG(lay);
+  s += benchPlanksSVG(lay, seats);
   s += torchSVG(15) + torchSVG(985);
   s += cellSVG();
   return svgWrap(s, 'The courtroom: the accused in an iron-gray cell, the carved bench, torchlight');

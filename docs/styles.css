@@ -143,8 +143,9 @@ html, body { background: #17100a; }
 .seat.accused svg.person { filter: drop-shadow(0 0 12px var(--verdict)); }
 .seat.dead .ghost { width: 100%; display: flex; justify-content: center; animation: hover 3.2s ease-in-out infinite; }
 .seat.dead .ghost svg.person { width: 62%; }
-.seat.dead svg.stone { width: 54%; height: auto; }
-@keyframes hover { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+.dead-stone { position: absolute; transform: translate(-50%, -100%); }
+.dead-stone svg.stone { width: 100%; height: auto; display: block; }
+@keyframes hover { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 .ember { animation: flick 1.6s ease-in-out infinite alternate; }
 @keyframes flick { from { opacity: .5; } to { opacity: 1; } }
 /* trial vote chips: YEA / NAY / … appear over each voter as they vote */
@@ -184,7 +185,13 @@ html, body { background: #17100a; }
 .gline { margin-bottom: 6px; color: #b9c6cf; font-style: italic; }
 .gline b { color: #dfe9ee; font-style: normal; }
 body.show-dead .ghostbar { display: block; }
-.scene.bedlam .seat .who { font-size: .62rem; padding: 0 5px; }
+/* Corrective round C1: .62rem chips on day scenes, shrunken further where crowded. */
+.scene-day .seat .who { font-size: .62rem; padding: 0 4px; }
+.scene-day .seat.inner .who { font-size: .58rem; padding: 0 2px; }
+.scene-day .seat.inner .badge { font-size: .55rem; }
+.scene.bedlam .seat .who { font-size: .58rem; padding: 0 4px; }
+.scene.bedlam .seat .badge { display: none; }
+.seat.tight .vchip { font-size: .56rem; padding: 0 4px; }
 .scene.bedlam .bubble { font-size: .78rem; }
 @media (max-width: 860px) {
   .stage-flex { flex-direction: column; }
