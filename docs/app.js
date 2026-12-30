@@ -998,8 +998,10 @@ function paintSceneV6(mode, caption, highlightSeat, accusedSeat, bubbleText) {
     });
     over = '<div class="benchfront-overlay">' + benchFrontOverlaySVG(lay, pews) + magBench + '</div>';
     if (acc) {
+      /* Courtroom round W3: feet plant on the cell floor (y~396), so the full
+         figure reads inside the bars with no boot below them. Chip stays put. */
       seats += '<div class="seat accused' + (acc.seat === highlightSeat ? ' speaking' : '') + '" data-seat="' +
-        acc.seat + '" style="left:50%;top:88%;width:7%">' + spriteSVG(acc, false) + '</div>';
+        acc.seat + '" style="left:50%;top:86%;width:7%">' + spriteSVG(acc, false) + '</div>';
       seats += '<div class="accused-chip"><div class="who">' + esc(acc.first) + '</div><div class="badge">' +
         esc(modelBadge(acc.model)) + '</div></div>';
       over += '<div class="bars-overlay">' + barsOverlaySVG() + '</div>';
@@ -1537,8 +1539,12 @@ function benchSVG() {
   s += '<path d="M360 258 q20 -10 40 0 M600 258 q20 -10 40 0" stroke="#c9a227" stroke-width="2" fill="none"/>';
   return s;
 }
+/* Courtroom round W3: the cell interior is lamplit warm umber (frame and
+   bars stay iron-gray) so the accused reads head-to-floor behind the bars,
+   which are still drawn OVER the figure. */
 function cellSVG() {
-  return R(430, 250, 140, 150, '#14100c') +
+  return R(430, 250, 140, 150, '#2b2016') +
+    '<ellipse cx="500" cy="330" rx="58" ry="66" fill="#f0a03c" opacity="0.07"/>' +
     R(424, 244, 152, 10, '#7a828a') + R(424, 396, 152, 10, '#7a828a') +
     R(424, 244, 10, 162, '#7a828a') + R(566, 244, 10, 162, '#7a828a');
 }
@@ -1548,14 +1554,23 @@ function barsOverlaySVG() {
   for (var x = 4; x < 132; x += 20) s += R(x, 0, 7, 152, '#9aa0a8') + R(x, 0, 2, 152, '#c5ccd2');
   return '<svg class="bars" viewBox="0 0 132 152" preserveAspectRatio="none" aria-hidden="true">' + s + '</svg>';
 }
+/* Courtroom round W2: each back rail rides just above its row's seat
+   plank, below its row's heads and vote chips — bench backs belong behind
+   the seated row's shoulders. Rail top = feet - sprite height + 12, so the
+   rail clears every chip bottom (chip bottoms sit at head level) and every
+   chin (heads run 6/30 of sprite height). Seat planks, posts, fronts, and
+   voter geometry are untouched. */
 function benchPlanksSVG(lay, seats) {
   var s = '';
+  var spriteH = (seats.length ? seats[0].w : 5.6) * 12.5;
   lay.rows.forEach(function (ry) {
     var py = Math.round(ry * 4.6);
+    var railTop = Math.round((ry + 5.2) * 4.6 - spriteH + 18);
     [[60, 370], [630, 940]].forEach(function (blk) {
       var w = blk[1] - blk[0];
-      s += R(blk[0], py - 64, w, 12, '#5a3820', ' stroke="#3a2412" stroke-width="1"') +
-        R(blk[0] + 14, py - 64, 9, 64, '#4a3020') + R(blk[1] - 23, py - 64, 9, 64, '#4a3020') +
+      s += R(blk[0], railTop, w, 12, '#5a3820', ' stroke="#3a2412" stroke-width="1"') +
+        R(blk[0] + 14, railTop, 9, py - railTop, '#4a3020') +
+        R(blk[1] - 23, railTop, 9, py - railTop, '#4a3020') +
         R(blk[0], py, w, 11, '#5a3820', ' stroke="#3a2412" stroke-width="1"');
     });
   });
@@ -1589,7 +1604,11 @@ function benchFrontOverlaySVG(lay, seats) {
         R(x0, top, w, h, '#4a2c16') + R(x0, top, w, 4, '#5a3a22');
       var gx;
       if (h >= 36) { for (gx = x0 + 18; gx < x0 + w - 10; gx += 30) g += R(gx, top + 8, 3, h - 20, '#3a2012'); }
-      g += rosetteSVG(Math.round(x0 + w / 2), top + Math.round(h / 2), 7);
+      /* Courtroom round W5: voter-bench fronts carry their motif at regular
+         56-unit intervals — never a single isolated rosette on an empty front.
+         The Magistrate's carved bench keeps its carving (untouched). */
+      var rmid = top + Math.round(h / 2), rr = h >= 30 ? 6 : 5;
+      for (gx = x0 + 26; gx <= x0 + w - 18; gx += 56) g += rosetteSVG(gx, rmid, rr);
       if (ri < lay.rows.length - 1) g += R(x0, bbottom - 3, w, 3, '#2c1c10');
       else g += R(x0, 440, w, 12, '#2c1c10');
       g += '</g>';
@@ -1612,11 +1631,16 @@ function sceneryCourt(accName, lay, seats) {
   }
   s += '<text x="500" y="46" text-anchor="middle" font-size="30" font-family="Georgia,serif" fill="#e0a437">THE TRIAL OF ' +
     esc(accName).toUpperCase() + '</text>';
-  s += R(820, 70, 110, 130, '#0d1430', ' stroke="#5a422a" stroke-width="6"') +
-    C(875, 115, 18, '#e8e4d0') + R(870, 70, 4, 130, '#5a422a') + R(820, 130, 110, 4, '#5a422a');
+  /* Courtroom round W1: the window sits high and clear — its full frame
+     sits above the top bench rail on both layouts (rail top y148 on 15-seat),
+     clear of the title band (worst-case title ends x792) and the bubble. */
+  s += R(820, 16, 110, 118, '#0d1430', ' stroke="#5a422a" stroke-width="6"') +
+    C(875, 60, 17, '#e8e4d0') + R(870, 16, 4, 118, '#5a422a') + R(820, 73, 110, 4, '#5a422a');
   s += benchSVG();
   s += benchPlanksSVG(lay, seats);
-  s += torchSVG(15) + torchSVG(985);
+  /* Courtroom round W4: both torches fully inside the frame with padding —
+     flames, brackets, and glow clear of the stage edges. */
+  s += torchSVG(42) + torchSVG(958);
   s += cellSVG();
   return svgWrap(s, 'The courtroom: the accused in an iron-gray cell, the carved bench, torchlight');
 }
