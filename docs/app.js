@@ -164,6 +164,7 @@ function newGame(size, castIds, seed) {
     size: size, seed: seed, rand: rand, players: players,
     day: 0, phase: 'night', over: false, winner: null,
     log: [], summary: '', mafiaChat: [], covenChat: [], deadChat: [],
+    record: [], castLabel: '',
     cost: 0, calls: 0, turningPoint: '', maxCycles: 12,
     jesterWin: null, execWin: null, history: []
   };
@@ -245,7 +246,9 @@ function trackCost(model, promptToks, compToks) {
 }
 /* Pre-run estimate: calls per game x blended tokens x live/static prices. */
 function estimateCost(size, castIds) {
-  var perCycleCalls = size * 2 + 4; // night + discussion + accusation + trial-ish
+  // night actions + will refreshes + discussion + accusation + trial-ish.
+  // (Wills are one call per living player per night since fix round 1.)
+  var perCycleCalls = size * 3 + 4;
   var cycles = Math.min(6, G && G.maxCycles || 6);
   var totalCalls = perCycleCalls * cycles;
   var perCallPrompt = size >= 30 ? 900 : 1400; // Bedlam gets summaries
@@ -646,6 +649,11 @@ function say(html, cls) {
   div.innerHTML = html;
   log.appendChild(div);
   log.scrollTop = log.scrollHeight;
+  // Mirror the public log for the downloadable trial record (item 5).
+  if (typeof G !== 'undefined' && G && G.record) {
+    var kind = (cls === 'thought' || cls === 'whisper' || cls === 'grave') ? cls : 'public';
+    G.record.push({ kind: kind, text: div.textContent.replace(/\s+/g, ' ').trim() });
+  }
 }
 function paintScene(mode, caption, highlightSeat, accusedSeat) {
   var scene = document.getElementById('scene');
@@ -687,7 +695,7 @@ function paintRoster(reveal) {
 }
 function paintCost() {
   var el = document.getElementById('costLine');
-  if (el && G) el.textContent = 'Cost so far: $' + G.cost.toFixed(4) + ' · ' + G.calls + ' calls';
+  if (el && G) el.textContent = '≈ $' + G.cost.toFixed(4) + ' · ' + G.calls + ' calls';
 }
 function paintPhase(t) {
   document.getElementById('phaseBanner').textContent = t;
@@ -710,11 +718,13 @@ function askWill(gs, p) {
   var sys = 'Answer ONLY as JSON: {"will": "<thy will, a few lines>"} Evil roles may write FALSE wills.';
   var usr = baseDossier(gs, p) + '\nNight ' + gs.day + '. Write (or update) thy will.';
   return orCall(p.model, sys, usr, 20000).then(function (o) {
-    var w = (o && typeof o.will === 'string' && o.will.length > 3)
+    var fromModel = (o && typeof o.will === 'string' && o.will.length > 3);
+    var w = fromModel
       ? String(o.will).slice(0, 500)
       : standIn(null, gs, p, null, 'will').will;
     // Forger rewrite: if a Forger targeted this corpse, their fiction wins
     p.will = p.forgedWill || w;
+    p.willSource = p.forgedWill ? 'forged' : (fromModel ? 'model' : 'fallback');
     p.forgedWill = null;
     return p.will;
   });
@@ -788,13 +798,9 @@ function runGame() {
       .then(function (pairs) {
         var choices = {};
         pairs.forEach(function (pr) { choices[pr.seat] = pr.target; });
-        // wills update at night (a few seats per night to bound cost)
-        var willWriters = living(gs).filter(function (p, idx) { return (idx + gs.day) % 3 === 0; });
-        var wc = Promise.resolve();
-        willWriters.forEach(function (p) {
-          wc = wc.then(function () { return askWill(gs, p); });
-        });
-        return wc.then(function () {
+        // wills refresh every night for every living seat, asked in
+        // parallel with the other night calls to keep the night short
+        return Promise.all(living(gs).map(function (p) { return askWill(gs, p); })).then(function () {
           var deaths = resolveNight(gs, choices);
           var noteLeft = learningsNight(gs, choices);
           if (noteLeft) {
@@ -959,6 +965,8 @@ function endGame(winner) {
     if (p.alive) board[m].survived += 1;
   });
   saveBoard(board);
+  // autosave the full trial record for the setup-screen affordance
+  try { localStorage.setItem('st_record', trialRecord(G)); } catch (e) { /* private mode */ }
   // recap screen
   document.getElementById('stage').classList.add('hidden');
   document.getElementById('recap').classList.remove('hidden');
@@ -1005,10 +1013,10 @@ document.getElementById('estimateBtn').addEventListener('click', function () {
   fetchLivePrices().then(function () {
     var e = estimateCost(size, cast);
     document.getElementById('estimate').textContent =
-      'The clerk reckons ~' + e.calls + ' calls and about $' + e.total.toFixed(2) +
-      ' for this table (' + cast.length + ' models, ' +
-      (LIVE_PRICES ? 'live prices' : 'printed tariffs, the live board being unreachable') + '). ' +
-      'Hearken: it is an estimate, not a promise.';
+      '≈ $' + e.total.toFixed(2) + ' · ~' + e.calls + ' calls · ' + cast.length +
+      ' models · ' + (LIVE_PRICES ? 'live prices' : 'printed tariffs');
+    var sub = document.getElementById('estimateSub');
+    if (sub) sub.classList.remove('hidden');
   });
 });
 document.getElementById('startBtn').addEventListener('click', function () {
@@ -1031,6 +1039,9 @@ document.getElementById('startBtn').addEventListener('click', function () {
   UI.useKey = !!key;
   G = newGame(size, cast, seed);
   G.maxBudget = maxBudget;
+  var presetSel = document.getElementById('castPreset');
+  G.castLabel = presetSel.options[presetSel.selectedIndex].text +
+    (document.getElementById('claudeOnly').checked ? ' + Claude-only' : '');
   document.getElementById('setup').classList.add('hidden');
   document.getElementById('recap').classList.add('hidden');
   document.getElementById('stage').classList.remove('hidden');
@@ -1068,3 +1079,80 @@ document.getElementById('godMafia').addEventListener('change', function (e) {
 document.getElementById('godDead').addEventListener('change', function (e) {
   document.body.classList.toggle('show-dead', e.target.checked);
 });
+
+/* ---------------- trial record: download + autosave (fix round 1, item 5) ---------------- */
+function willLine(p) {
+  var bits = [];
+  if (p.will) bits.push('will' + (p.willSource && p.willSource !== 'model' ? ' (' + p.willSource + ')' : '') + ': "' + p.will + '"');
+  if (p.deathNote) bits.push('death note: "' + p.deathNote + '"');
+  return '- ' + p.name + ' (' + p.role + ', ' + p.faction + (p.alive ? ', survived' : '') + ')' +
+    (bits.length ? ' — ' + bits.join('; ') : ' — no papers');
+}
+function trialRecord(gs) {
+  var lines = [];
+  lines.push('# Salem\'s Trials — trial record');
+  lines.push('Date: ' + new Date().toISOString());
+  lines.push('Table: ' + gs.size + ' souls · Cast: ' + (gs.castLabel || 'unknown') +
+    ' · Seed: ' + gs.seed + ' · Winner: ' + (gs.winner || 'undecided'));
+  lines.push('');
+  lines.push('## Court record (public, in order)');
+  gs.record.forEach(function (r) {
+    if (r.kind === 'public' && r.text) lines.push('- ' + r.text);
+  });
+  lines.push('');
+  lines.push('## Wills and death notes');
+  gs.players.forEach(function (p) { lines.push(willLine(p)); });
+  lines.push('');
+  lines.push('## Final role reveal');
+  gs.players.forEach(function (p) {
+    lines.push('- ' + p.name + ' — ' + p.role + ' (' + p.faction + ')' + (p.alive ? ' [survived]' : ''));
+  });
+  var feeds = [];
+  if (document.getElementById('godThoughts').checked) feeds.push('thought');
+  if (document.getElementById('godMafia').checked) feeds.push('whisper');
+  if (document.getElementById('godDead').checked) feeds.push('grave');
+  var priv = gs.record.filter(function (r) { return feeds.indexOf(r.kind) >= 0 && r.text; });
+  if (priv.length) {
+    lines.push('');
+    lines.push('## GOD-VIEW (private material — only feeds enabled at download time)');
+    priv.forEach(function (r) { lines.push('- [' + r.kind + '] ' + r.text); });
+  }
+  return lines.join('\n') + '\n';
+}
+function recordFileName(gs) {
+  return 'salems-trials-record-seed' + gs.seed + '-' + new Date().toISOString().slice(0, 10) + '.md';
+}
+function downloadRecord(text, filename) {
+  var blob = new Blob([text], { type: 'text/markdown' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () {
+    try { URL.revokeObjectURL(a.href); } catch (e) { /* already gone */ }
+    if (a.parentNode) a.parentNode.removeChild(a);
+  }, 500);
+}
+document.getElementById('dlBtn').addEventListener('click', function () {
+  if (G) downloadRecord(trialRecord(G), recordFileName(G));
+});
+document.getElementById('snapBtn').addEventListener('click', function () {
+  if (G && !G.over) downloadRecord(trialRecord(G), recordFileName(G));
+});
+(function showLastRecord() {
+  var saved = null;
+  try { saved = localStorage.getItem('st_record'); } catch (e) { return; }
+  if (!saved) return;
+  var wrap = document.getElementById('lastRecordWrap');
+  if (!wrap) return;
+  wrap.classList.remove('hidden');
+  document.getElementById('lastDlBtn').addEventListener('click', function () {
+    downloadRecord(saved, 'salems-trials-last-record.md');
+  });
+  document.getElementById('lastViewBtn').addEventListener('click', function () {
+    var pre = document.getElementById('lastRecordView');
+    pre.textContent = saved;
+    pre.classList.toggle('hidden');
+  });
+})();
