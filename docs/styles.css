@@ -146,6 +146,9 @@ html, body { background: #17100a; }
 .dead-stone { position: absolute; transform: translate(-50%, -100%); }
 .dead-stone svg.stone { width: 100%; height: auto; display: block; }
 @keyframes hover { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes hoverSmall { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1px); } }
+/* Bedlam's dense crowd barely stirs: the small hover keeps ghost boxes stable. */
+.scene.bedlam .seat.dead .ghost { animation-name: hoverSmall; }
 .ember { animation: flick 1.6s ease-in-out infinite alternate; }
 @keyframes flick { from { opacity: .5; } to { opacity: 1; } }
 /* trial vote chips: YEA / NAY / … appear over each voter as they vote */
@@ -187,11 +190,14 @@ html, body { background: #17100a; }
 body.show-dead .ghostbar { display: block; }
 /* Corrective round C1: .62rem chips on day scenes, shrunken further where crowded. */
 .scene-day .seat .who { font-size: .62rem; padding: 0 4px; }
-.scene-day .seat.inner .who { font-size: .58rem; padding: 0 2px; }
-.scene-day .seat.inner .badge { font-size: .55rem; }
 .scene.bedlam .seat .who { font-size: .58rem; padding: 0 4px; }
 .scene.bedlam .seat .badge { display: none; }
 .seat.tight .vchip { font-size: .56rem; padding: 0 4px; }
+/* Fix-list F4: the Magistrate sits behind her bench — label above her
+   head, bench front (in the overlay layer) hiding her lower body/feet. */
+.seat.mag .who { order: -1; margin-bottom: 2px; }
+.magbench { position: absolute; z-index: 3; }
+.magbench svg { width: 100%; height: 100%; display: block; }
 .scene.bedlam .bubble { font-size: .78rem; }
 @media (max-width: 860px) {
   .stage-flex { flex-direction: column; }

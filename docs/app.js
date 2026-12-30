@@ -855,7 +855,7 @@ function nameChip(p) {
 }
 function daySeatHTML(p, pos, speaking) {
   var cls = 'seat' + (p.alive ? '' : ' dead') + (speaking ? ' speaking' : '') +
-    (pos.behind ? ' behind' : '') + (pos.inner ? ' inner' : '');
+    (pos.behind ? ' behind' : '');
   var inner = p.alive ? spriteSVG(p, false) + nameChip(p)
     : '<div class="ghost">' + spriteSVG(p, true) + '</div>' + nameChip(p);
   return '<div class="' + cls + '" data-seat="' + p.seat + '" style="left:' + pos.x.toFixed(1) +
@@ -872,13 +872,16 @@ function voterSeatHTML(v, x, y, w, speaking) {
    (one layer, grounded at each dead villager's anchor) instead of inside
    the seat boxes, so dead boxes match living boxes and ghosts overlap
    nothing. Ghosts hover in front of their own stones. */
+/* Fix-list F5: bigger stones (0.7 seat widths) planted beside each ghost so
+   every dead seat shows a readable RIP tombstone that the sprite cannot
+   cover. Stones live in the scenery layer, behind the seats. */
 function deadStonesHTML() {
   var s = '';
   G.players.forEach(function (p) {
     if (p.alive) return;
-    var pos = dayPosFor(p.seat, G.size);
-    s += '<div class="dead-stone" style="left:' + pos.x.toFixed(1) + '%;top:' + pos.y.toFixed(1) +
-      '%;width:' + (pos.w * 0.54).toFixed(2) + '%">' + stoneSVG() + '</div>';
+    var pos = dayPosFor(p.seat, G.size, liveStageX(), liveStageY());
+    s += '<div class="dead-stone" style="left:' + (pos.x + pos.w * 0.55).toFixed(1) + '%;top:' + pos.y.toFixed(1) +
+      '%;width:' + (pos.w * 0.7).toFixed(2) + '%">' + stoneSVG() + '</div>';
   });
   return s;
 }
@@ -900,49 +903,68 @@ function boxClear(b, blocks) {
 }
 /* Sprite+chip blocker rects for the day ring, in stage % coords. The seat
    box holds sprite above its anchor plus chips; the speaker is skipped so
-   the bubble may sit beside them. */
-function dayBlockers(skipSeat) {
-  var blocks = [];
+   the bubble may sit beside them. Fix-list F1: the Town Hall facade
+   (walls x340-660, roof apex y2, doorstep y262 in stage units) is a
+   blocker too — the bubble may never cover any part of it. */
+function dayBlockers(skipSeat, aspx, aspy) {
+  var blocks = [{ x: 33, y: 0, w: 34, h: 58 }];
   for (var i = 0; i < G.size; i++) {
     if (i === skipSeat) continue;
-    var p = dayPosFor(i, G.size);
+    var p = dayPosFor(i, G.size, aspx, aspy);
     var sh = p.w * 2.7 + 7;
     blocks.push({ x: p.x - p.w / 2 - 0.6, y: p.y - sh, w: p.w + 1.2, h: sh });
   }
   return blocks;
 }
-function bubbleHTML(sp, text, seat) {
-  var blocks = dayBlockers(seat);
+function bubbleHTML(sp, text, seat, aspx, aspy) {
+  var blocks = dayBlockers(seat, aspx, aspy);
   var estH = Math.max(12, Math.min(26, 6 + Math.ceil(text.length / 42) * 4));
   var selfH = (sp.w || 6) * 2.7 + 7;
+  /* Fix-list F1: the sky fallback is narrower (24%) and hugs the hall-free
+     edge — left sky for left-half speakers, right sky for right-half ones —
+     so even with padding it ends clear of the hall rect. */
+  var estSky = Math.min(30, estH * 1.3);
   var cands = [
-    { x: sp.x + 6, y: sp.y - estH - 8, tail: ' tail-l', side: true },
-    { x: sp.x - 36, y: sp.y - estH - 8, tail: ' tail-r', side: true },
-    { x: sp.x - 15, y: sp.y - selfH - estH - 2, tail: ' tail-t' },
-    { x: sp.x - 15, y: 2, tail: ' tail-t' }
+    { x: sp.x + 6, y: sp.y - estH - 8, w: 30, h: estH, tail: ' tail-l', side: true },
+    { x: sp.x - 36, y: sp.y - estH - 8, w: 30, h: estH, tail: ' tail-r', side: true },
+    { x: sp.x - 15, y: sp.y - selfH - estH - 2, w: 30, h: estH, tail: ' tail-t' },
+    { x: sp.x < 50 ? 1 : 70, y: 2, w: 24, h: estSky, tail: ' tail-t' }
   ];
   var pick = cands[cands.length - 1];
   for (var i = 0; i < cands.length; i++) {
     var c = {
-      x: Math.max(1, Math.min(69, cands[i].x)),
-      y: Math.max(1, Math.min(92 - estH, cands[i].y)), w: 30, h: estH
+      x: Math.max(1, Math.min(99 - cands[i].w, cands[i].x)),
+      y: Math.max(1, Math.min(95 - cands[i].h, cands[i].y)), w: cands[i].w, h: cands[i].h
     };
     if (boxClear(c, blocks)) { pick = cands[i]; pick.x = c.x; pick.y = c.y; break; }
   }
-  var left = Math.max(1, Math.min(69, pick.x));
-  var top = Math.max(1, Math.min(92 - estH, pick.y));
+  var left = Math.max(1, Math.min(99 - pick.w, pick.x));
+  var top = Math.max(1, Math.min(95 - pick.h, pick.y));
+  var wstr = 'width:' + pick.w + '%';
   if (pick.side) {
     return '<div class="bubble' + pick.tail + '" style="left:' + left.toFixed(1) + '%;top:' +
-      top.toFixed(1) + '%;width:30%">' + '<div class="btail"></div>' +
+      top.toFixed(1) + '%;' + wstr + '">' + '<div class="btail"></div>' +
       '<div class="btext">' + esc(text) + '</div></div>';
   }
   var tx = Math.max(6, Math.min(88, sp.x - left));
-  return '<div class="bubble' + pick.tail + '" style="left:' + left.toFixed(1) + '%;top:' + top.toFixed(1) + '%">' +
+  return '<div class="bubble' + pick.tail + '" style="left:' + left.toFixed(1) + '%;top:' + top.toFixed(1) + '%;' + wstr + '">' +
     '<div class="btail" style="left:' + tx.toFixed(1) + '%"></div>' +
     '<div class="btext">' + esc(text) + '</div></div>';
 }
+/* Fix-list F2: live stage px-per-unit, measured from the rendered wrap so the
+   narrowed graveyard-sidebar stage solves with correctly inflated chip boxes.
+   Falls back to the full-width audit viewport before first paint. */
+function liveStageX() {
+  var el = document.querySelector('.stage-wrap');
+  return (el && el.clientWidth > 100) ? el.clientWidth / 100 : 10.16;
+}
+function liveStageY() {
+  var el = document.querySelector('.stage-wrap');
+  return (el && el.clientHeight > 100) ? el.clientHeight / 100 : 4.67;
+}
 function paintSceneV6(mode, caption, highlightSeat, accusedSeat, bubbleText) {
   var scene = document.getElementById('scene');
+  var liveX = liveStageX(), liveY = liveStageY();
   var bedlam = G.size >= 30 ? ' bedlam' : '';
   var stage = '', seats = '', over = '', bubble = '';
   if (mode === 'night') {
@@ -956,15 +978,25 @@ function paintSceneV6(mode, caption, highlightSeat, accusedSeat, bubbleText) {
     var pews = lay.left.concat(lay.right);
     stage = sceneryCourt(acc ? acc.name : 'no one', lay, pews);
     var mag = G.players.filter(function (p) { return p.alive && p.revealed && p.role === 'Mayor'; })[0];
+    var magBench = '';
     if (mag) {
       seats += '<div class="seat mag' + (mag.seat === highlightSeat ? ' speaking' : '') + '" data-seat="' +
         mag.seat + '" style="left:52%;top:43%;width:8.5%">' + spriteSVG(mag, false, 6) +
         '<div class="who">Magistrate — Mayor ' + esc(mag.first) + ' · ' + esc(modelBadge(mag.model)) + '</div></div>';
+      /* Fix-list F4: a bench-front occluder hides her lower body and feet;
+         her label rides above her head (see .seat.mag .who), clear of it. */
+      magBench = '<div class="magbench" style="left:41%;top:36.5%;width:18%;height:9.5%">' +
+        '<svg viewBox="0 0 180 44" preserveAspectRatio="none" aria-hidden="true">' +
+        R(0, 0, 180, 44, '#4a2c16') + R(0, 0, 180, 4, '#c9a227') +
+        R(20, 8, 140, 28, 'none', ' stroke="#6b4222" stroke-width="2"') +
+        rosetteSVG(90, 22, 12) + C(45, 22, 6, 'none', ' stroke="#c9a227" stroke-width="2"') +
+        C(135, 22, 6, 'none', ' stroke="#c9a227" stroke-width="2"') +
+        R(0, 38, 180, 6, '#2c1c10') + '</svg></div>';
     }
     pews.forEach(function (s) {
       seats += voterSeatHTML(s.p, s.x, s.y, s.w, s.p.seat === highlightSeat);
     });
-    over = '<div class="benchfront-overlay">' + benchFrontOverlaySVG(lay, pews) + '</div>';
+    over = '<div class="benchfront-overlay">' + benchFrontOverlaySVG(lay, pews) + magBench + '</div>';
     if (acc) {
       seats += '<div class="seat accused' + (acc.seat === highlightSeat ? ' speaking' : '') + '" data-seat="' +
         acc.seat + '" style="left:50%;top:88%;width:7%">' + spriteSVG(acc, false) + '</div>';
@@ -980,17 +1012,19 @@ function paintSceneV6(mode, caption, highlightSeat, accusedSeat, bubbleText) {
     scene.className = 'scene scene-day' + bedlam;
     stage = sceneryDay() + deadStonesHTML();
     G.players.forEach(function (p) {
-      seats += daySeatHTML(p, dayPosFor(p.seat, G.size), p.seat === highlightSeat);
+      seats += daySeatHTML(p, dayPosFor(p.seat, G.size, liveX, liveY), p.seat === highlightSeat);
     });
     if (bubbleText != null && highlightSeat != null && highlightSeat >= 0) {
-      bubble = bubbleHTML(dayPosFor(highlightSeat, G.size), bubbleText, highlightSeat);
+      bubble = bubbleHTML(dayPosFor(highlightSeat, G.size, liveX, liveY), bubbleText, highlightSeat, liveX, liveY);
     }
   }
   scene.innerHTML = '<div class="scene-caption">' + esc(caption) + '</div>' +
     '<div class="stage-flex"><div class="stage-wrap">' + stage + seats + over + bubble +
     '</div>' + ghostBarHTML() + '</div>';
 }
+var __lastPaint = null;
 function paintScene(mode, caption, highlightSeat, accusedSeat, bubbleText) {
+  __lastPaint = [mode, caption, highlightSeat, accusedSeat, bubbleText];
   return paintSceneV6(mode, caption, highlightSeat, accusedSeat, bubbleText);
 }
 function paintSceneOLD(mode, caption, highlightSeat, accusedSeat) {
@@ -1006,10 +1040,23 @@ function paintSceneOLD(mode, caption, highlightSeat, accusedSeat) {
    run. Endpoints stay pinned so the front-centre gap never drifts; seat
    order never changes. Deterministic: same inputs, same ring. */
 var __spreadCache = {};
-function spreadSeats(n, cx, cy, rx, ry, a0, a1, closed, minD) {
-  var key = [n, cx, cy, rx, ry, a0, a1, closed, minD].join('|');
+/* Fix-list F2: the solver also keeps every sprite box clear of the pit
+   (solver rect grown a half-percent past the audit rect for hover margin).
+   The pit repels along the arc, away from its arc projection. */
+/* Fix-list F2: the solver guards exactly the staged-audit pit (stones y80-89
+   plus flames y71-83 with margin) — a taller rect kissed the ring top on a
+   knife-edge the audit never checks, and the shove stacked seats. */
+var PIT_SOLVER = { x: 43.5, y: 70, w: 13.5, h: 19 };
+function spreadSeats(n, cx, cy, rx, ry, a0, a1, closed, minD, boxW, boxH, avoid, ASPX, ASPY) {
+  /* Fix-list F2: the solver works in live stage pixels, not assumed ones. The
+     graveyard sidebar narrows the stage, so fixed-pixel chips need more stage
+     % there; callers pass the measured px-per-unit so one layout routine
+     serves both widths. Defaults are the full-width audit viewport. */
+  if (ASPX == null) ASPX = 10.16; if (ASPY == null) ASPY = 4.67;
+  var key = [n, cx, cy, rx, ry, a0, a1, closed, minD, boxW, boxH, ASPX.toFixed(2), ASPY.toFixed(2),
+    (avoid || []).map(function (b) { return b.x.toFixed(1) + ',' + b.y.toFixed(1); }).join(';')].join('|');
   if (__spreadCache[key]) return __spreadCache[key];
-  var ASPX = 10.16, ASPY = 4.67, S = 720, i, a, rad;
+  var S = 720, i, a, rad;
   var sx = [], sy = [], cum = [], total = 0;
   for (i = 0; i <= S; i++) {
     a = a0 + (a1 - a0) * i / S; rad = a * Math.PI / 180;
@@ -1018,19 +1065,39 @@ function spreadSeats(n, cx, cy, rx, ry, a0, a1, closed, minD) {
     cum.push(total);
   }
   function posAt(len) {
+    /* Fix-list F2: binary search — the main loop now also descends box area,
+       so posAt runs millions of times per solve; linear scan was the cost. */
     len = Math.max(0, Math.min(total, len));
-    var k = 0;
-    while (k < S && cum[k + 1] < len) k++;
-    var span = cum[k + 1] - cum[k], t = span > 0 ? (len - cum[k]) / span : 0;
-    return { x: (sx[k] + (sx[k + 1] - sx[k]) * t) / ASPX, y: (sy[k] + (sy[k + 1] - sy[k]) * t) / ASPY };
+    var lo = 0, hi = S;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (cum[mid + 1] < len) lo = mid + 1; else hi = mid; }
+    var span = cum[lo + 1] - cum[lo], t = span > 0 ? (len - cum[lo]) / span : 0;
+    return { x: (sx[lo] + (sx[lo + 1] - sx[lo]) * t) / ASPX, y: (sy[lo] + (sy[lo + 1] - sy[lo]) * t) / ASPY };
   }
   /* Closed rings: pin both ends of the cut at the bottom of the ring so the
      wrap-adjacent pair keeps its full even step; repulsion would otherwise
      drag them together around the cut. */
   var pinLast = closed ? total * (n - 1) / n : total;
+  /* Arc projections of the exclusion rects (pit first, then seats already
+     placed on other rings), for repulsion below. */
+  var blocks = [{ x: PIT_SOLVER.x, y: PIT_SOLVER.y, w: PIT_SOLVER.w, h: PIT_SOLVER.h, wt: 8 }]
+    .concat((avoid || []).map(function (b) { return { x: b.x, y: b.y, w: b.w, h: b.h, wt: 1 }; }));
+  blocks.forEach(function (B) {
+    var cx = B.x + B.w / 2, cy = B.y + B.h / 2, best = 1e18, kk;
+    B.sNear = 0;
+    for (kk = 0; kk <= S; kk += 4) {
+      var pd = Math.hypot(sx[kk] - cx * ASPX, sy[kk] - cy * ASPY);
+      if (pd < best) { best = pd; B.sNear = cum[kk]; }
+    }
+  });
+  function boxHits(P, B) {
+    var bx = P.x - boxW / 2, by = P.y - boxH;
+    var ix = Math.min(bx + boxW, B.x + B.w) - Math.max(bx, B.x);
+    var iy = Math.min(by + boxH, B.y + B.h) - Math.max(by, B.y);
+    return (ix > 0 && iy > 0) ? ix * iy : 0;
+  }
   function relax(seed) {
     var s = [], j;
-    var step = closed ? total / n : total / (n === 1 ? 1 : n - 1);
+    var step = closed ? total / n : total / Math.max(1, n - 1);
     for (j = 0; j < n; j++) {
       var v = (closed ? total * j / n : total * (n === 1 ? 0.5 : j / (n - 1))) + seed * step * 0.8;
       if (closed) { if (j === 0) v = 0; if (j === n - 1) v = pinLast; }
@@ -1040,80 +1107,224 @@ function spreadSeats(n, cx, cy, rx, ry, a0, a1, closed, minD) {
       if (closed && j === n - 1) v = pinLast;
       s.push(v);
     }
-    for (var it = 0; it < 400; it++) {
+    /* Fix-list F2: the walk can churn without settling, so keep the best-seen
+       state across iterations — the returned layout never regresses. */
+    var rbest = null, rbestSc = null;
+    function trackBest() {
+      var sc = scoreS(s);
+      if (!rbestSc || sc.bad < rbestSc.bad || (sc.bad === rbestSc.bad && sc.min > rbestSc.min)) {
+        rbestSc = sc; rbest = s.slice();
+      }
+    }
+    for (var it = 0; it < 3000; it++) {
       var ok = true;
       for (var p = 0; p < n; p++) for (var q = p + 1; q < n; q++) {
         var A = posAt(s[p]), B = posAt(s[q]);
         var d = Math.hypot((A.x - B.x) * ASPX, (A.y - B.y) * ASPY);
         if (d < minD) {
           ok = false;
-          var push = (minD - d) / 2, dir = s[p] <= s[q] ? 1 : -1;
+          /* Fix-list F2: centre pushes yield to box pushes — minD keeps a
+             gentle even spread while the audit metric (box overlap) rules. */
+          var push = (minD - d) / 4, dir = s[p] <= s[q] ? 1 : -1;
           var np = s[p] - dir * push, nq = s[q] + dir * push;
-          if (p === 0) np = s[p];
-          if (q === n - 1) nq = (closed ? pinLast : s[q]);
           if (np < 0) np = 0; if (nq > total) nq = total;
           if (np > s[q]) np = s[q]; if (nq < s[p]) nq = s[p];
           if (p > 0 && np < s[p - 1]) np = s[p - 1];
           if (q < n - 1 && nq > s[q + 1]) nq = s[q + 1];
           s[p] = np; s[q] = nq;
         }
+        /* Fix-list F2: centre distance is not the audit metric — diagonal
+           neighbours can satisfy minD while their boxes overlap. Push
+           box-overlapping pairs apart along the arc too, damped so the
+           collective pass converges; best-seen tracking below keeps the
+           strongest visited state regardless. */
+        var cA = posAt(s[p]), cB = posAt(s[q]);
+        var cIx = Math.min(cA.x + boxW / 2, cB.x + boxW / 2) - Math.max(cA.x - boxW / 2, cB.x - boxW / 2);
+        var cIy = Math.min(cA.y, cB.y) - Math.max(cA.y - boxH, cB.y - boxH);
+        if (cIx > 0 && cIy > 0) {
+          ok = false;
+          var bp = Math.min(cIx * ASPX, cIy * ASPY) / 4, bdir = s[p] <= s[q] ? 1 : -1;
+          var qp = s[p] - bdir * bp, qq = s[q] + bdir * bp;
+          if (qp < 0) qp = 0; if (qq > total) qq = total;
+          if (qp > s[q]) qp = s[q]; if (qq < s[p]) qq = s[p];
+          if (p > 0 && qp < s[p - 1]) qp = s[p - 1];
+          if (q < n - 1 && qq > s[q + 1]) qq = s[q + 1];
+          s[p] = qp; s[q] = qq;
+        }
       }
+      for (var bi = 0; bi < blocks.length; bi++) {
+        var BL = blocks[bi];
+        for (var r = 0; r < n; r++) {
+          var hith = boxHits(posAt(s[r]), BL);
+          if (hith <= 0) continue;
+          ok = false;
+          /* Fix-list F2: proportional block shove — a fixed 6px step
+             overshoots in the sub-pixel windows of the corner columns,
+             stacking seats it should just nudge. */
+          var bpush = Math.min(6, Math.sqrt(hith) * ASPX * 0.5 + 0.25);
+          var away = s[r] < BL.sNear ? -1 : 1, nr = s[r] + away * bpush;
+        if (nr < 0) nr = 0; if (nr > total) nr = total;
+        if (r > 0 && nr < s[r - 1]) nr = s[r - 1];
+        if (r < n - 1 && nr > s[r + 1]) nr = s[r + 1];
+          s[r] = nr;
+        }
+      }
+      if (it % 5 === 0 || ok) trackBest();
       if (ok) break;
     }
+    if (rbest) s = rbest;
+    /* Phase 2: descend residual seat-box overlap area — corner grazes at high
+       arc curvature that already satisfy center minD. Order-preserving arc
+       pushes only, block-guarded; best-seen tracking never regresses phase 1. */
+    function pairArea(A, B) {
+      var ix = Math.min(A.x + boxW / 2, B.x + boxW / 2) - Math.max(A.x - boxW / 2, B.x - boxW / 2);
+      var iy = Math.min(A.y, B.y) - Math.max(A.y - boxH, B.y - boxH);
+      return (ix > 0 && iy > 0) ? ix * ASPX * iy * ASPY : 0;
+    }
+    function stateScore() {
+      var bad = 0, area = 0, m, o;
+      for (m = 0; m < n; m++) for (o = m + 1; o < n; o++) {
+        var ar = pairArea(posAt(s[m]), posAt(s[o]));
+        if (ar > 0) { bad++; area += ar; }
+      }
+      return { bad: bad, area: area };
+    }
+    var cur = stateScore(), best = { bad: cur.bad, area: cur.area }, bestKeep = s.slice();
+    var ph, m2, o2, bi2;
+    for (ph = 0; ph < 3000 && best.bad > 0; ph++) {
+      var moved = false;
+      for (m2 = 0; m2 < n && !moved; m2++) for (o2 = m2 + 1; o2 < n && !moved; o2++) {
+        var U = posAt(s[m2]), V = posAt(s[o2]);
+        var fx = Math.min(U.x + boxW / 2, V.x + boxW / 2) - Math.max(U.x - boxW / 2, V.x - boxW / 2);
+        var fy = Math.min(U.y, V.y) - Math.max(U.y - boxH, V.y - boxH);
+        if (!(fx > 0 && fy > 0)) continue;
+        var push2 = Math.min(fx * ASPX, fy * ASPY) / 2 + 0.25;
+        var na = s[m2] - push2, nb = s[o2] + push2;
+        if (na < 0) na = 0; if (nb > total) nb = total;
+        if (na > s[o2]) na = s[o2]; if (nb < s[m2]) nb = s[m2];
+        if (m2 > 0 && na < s[m2 - 1]) na = s[m2 - 1];
+        if (o2 < n - 1 && nb > s[o2 + 1]) nb = s[o2 + 1];
+        var svA = s[m2], svB = s[o2];
+        s[m2] = na; s[o2] = nb;
+        var hitB = false;
+        for (bi2 = 0; bi2 < blocks.length; bi2++) {
+          if (boxHits(posAt(s[m2]), blocks[bi2]) > 0 || boxHits(posAt(s[o2]), blocks[bi2]) > 0) { hitB = true; break; }
+        }
+        if (hitB) { s[m2] = svA; s[o2] = svB; continue; }
+        moved = true;
+      }
+      if (!moved) break;
+      cur = stateScore();
+      if (cur.bad < best.bad || (cur.bad === best.bad && cur.area < best.area - 0.5)) {
+        best = { bad: cur.bad, area: cur.area }; bestKeep = s.slice();
+      }
+    }
+    s = bestKeep;
     return s;
   }
   /* Deterministic multi-start: one relaxation can strand in a local minimum
-     on tight rings, so try several evenly-offset starts and keep the best. */
-  var bestS = null, bestBad = 1e9, bestMin = -1, st;
-  for (st = 0; st < 6; st++) {
-    var cand = relax(st / 6), bad = 0, minPair = 1e9;
-    for (var m = 0; m < n; m++) for (var o = m + 1; o < n; o++) {
+     on tight rings, so try several evenly-offset starts and keep the best —
+     fewest violations wins, total overlap area breaks ties, so the choice
+     the audit measures is the choice the solver prefers. */
+  function scoreS(cand) {
+    /* Fix-list F2: a coincident pair must never beat several small slivers —
+       the audits fail either, but slivers descend to clean while coincidence
+       is stuck. Pair AREA dominates the score (binary any-pair penalty plus
+       the area itself), so the chosen start is the most fixable one. */
+    var bad = 0, area = 0, m, o, bi, pairHit = 0;
+    for (m = 0; m < n; m++) for (o = m + 1; o < n; o++) {
       var U = posAt(cand[m]), V = posAt(cand[o]);
       var dd = Math.hypot((U.x - V.x) * ASPX, (U.y - V.y) * ASPY);
-      if (dd < minD - 1) bad++;
-      if (dd < minPair) minPair = dd;
+      if (dd < minD - 1) bad += 10;
+      var bx = Math.max(U.x - boxW / 2, V.x - boxW / 2);
+      var ix = Math.min(U.x + boxW / 2, V.x + boxW / 2) - bx;
+      var by = Math.max(U.y - boxH, V.y - boxH);
+      var iy = Math.min(U.y, V.y) - by;
+      if (ix > 0 && iy > 0) { pairHit++; area += ix * ASPX * iy * ASPY; }
     }
-    if (bad < bestBad || (bad === bestBad && minPair > bestMin)) { bestBad = bad; bestMin = minPair; bestS = cand; }
-    if (bestBad === 0) break;
+    if (pairHit > 0) bad += 1000 + area;
+    for (m = 0; m < n; m++) for (bi = 0; bi < blocks.length; bi++) {
+      var ha = boxHits(posAt(cand[m]), blocks[bi]);
+      if (ha > 0) { bad += blocks[bi].wt; area += ha * blocks[bi].wt; }
+    }
+    /* Freed arc ends drift only when pushed; among equal-violation states keep
+       the ends out at the gap edges so the ring stays fully spread. */
+    area += cand[0] * 2 + (total - cand[n - 1]) * 2;
+    return { bad: bad, min: -area };
+  }
+  var bestS = relax(0), bestSc = scoreS(bestS), st;
+  for (st = 1; st < 10; st++) {
+    var cand = relax(st / 6), sc = scoreS(cand);
+    if (sc.bad < bestSc.bad || (sc.bad === bestSc.bad && sc.min > bestSc.min)) { bestSc = sc; bestS = cand; }
+    if (bestSc.bad === 0) break;
   }
   var out = bestS.map(function (v) { var P = posAt(v); return { x: P.x, y: P.y, w: 0, behind: false }; });
   __spreadCache[key] = out;
   return out;
 }
-function ringLayout(n, cx, cy, rx, ry, gapDeg, w, minD) {
-  var out = spreadSeats(n, cx, cy, rx, ry, 90 + gapDeg, 450 - gapDeg, false, minD);
+function ringLayout(n, cx, cy, rx, ry, gapDeg, w, minD, avoid, aspx, aspy, chipH) {
+  /* Fix-list F2: boxH must be in stage units like every other solver length —
+     passing the pixel height here made every seat's box hit the pit block and
+     the solver shoved the ring into pile-ups. Sprite sizes ride in units
+     (they scale with the stage); the fixed-pixel chips convert at the live
+     px-per-unit rate, so the narrowed sidebar stage solves looser. Bedlam
+     hides badges, so its rings solve with the 19px name-only chip — keyed off
+     the game size, not the ring count. */
+  if (aspx == null) aspx = 10.16; if (aspy == null) aspy = 4.67;
+  if (chipH == null) chipH = 34;
+  /* Fix-list F2: minD is a gentle anti-bunching spread only — halved so it
+     never blocks the redistribution folds need. Seat boxes (which contain
+     sprites and chips whole) rule positioning via the box pushes. */
+  var bw = Math.max(w + 1.2, 50 / aspx), bh = (w * aspx * 1.25 + chipH) / aspy;
+  var out = spreadSeats(n, cx, cy, rx, ry, 90 + gapDeg, 450 - gapDeg, false,
+    minD * aspx / 10.16 * 0.5, bw, bh, avoid, aspx, aspy);
   var best = 0;
   out.forEach(function (p, i) { p.w = w; if (p.y < out[best].y) best = i; });
   out[best].behind = true;
+  out.bw = bw; out.bh = bh;
   return out;
 }
-function fullRing(n, cx, cy, rx, ry, w, minD) {
-  /* Cut at the bottom vertex (90 == 450): the pinned wrap-adjacent pair
-     flanks front-centre, where the ring is flattest, instead of crowding
-     the top vertex against the outer behind-seat. */
-  var out = spreadSeats(n, cx, cy, rx, ry, 90, 450, true, minD);
-  out.forEach(function (p) { p.w = w; p.inner = true; });
-  return out;
-}
-/* Day: rings around the pit, front-centre left empty; the topmost outer
-   seat sits behind the fire. Corrective round C1: a single skinny ring
-   stacks second-neighbours on its sides (their boxes are taller than the
-   side step), so crowded tables split into an inner plus an outer ring and
-   sprites shrink with crowding. Seat indices below the inner count sit
-   inside; the rest ring outside. */
-function dayLayout(n) {
+/* Fix-list F2: pit exclusion is enforced by the solver (PIT_SOLVER) on every
+   ring plus a front gap; no seat box touches stones or flames at any size. *//* Day: an outer ring around the pit plus two foreground side-arcs near the
+   viewer. Fix-list F2: no seat's sprite may touch the pit's stones or
+   flames at any size — the outer ring keeps a front gap, the fore arcs
+   flank the pit from the near sides, and the solver pushes every arc's
+   seats clear of PIT_SOLVER. Seat indices below the fore count sit on the
+   fore arcs (left half, then right half); the rest ring outside. */
+function dayLayout(n, aspx, aspy) {
+  /* Fix-list F2: Bedlam is one wide ring of small figures — the only packing
+     that clears the pit with zero overlaps at 30 seats. Name-only chips. */
   if (n >= 30) {
-    return { rings: true, inner: fullRing(10, 50, 87, 19, 9.5, 3.0, 74), outer: ringLayout(20, 50, 78, 48, 17, 30, 3.5, 82) };
+    /* Bedlam: raised outer ring plus an inner ring tucked under it. The
+       rings stand 15 units apart at the top (outer cy 70, inner cy 78) so
+       their boxes clear radially. The inner ring avoids all outer boxes;
+       the outer ring yields in turn to the four inner end seats, whose
+       escape routes its own end boxes otherwise block — one-sided avoidance
+       left the inner ends with nowhere to go. */
+    function bedBoxes(lay, only) {
+      return lay.map(function (op, i) {
+        if (only && only.indexOf(i) < 0) return null;
+        return { x: op.x - lay.bw / 2 - 0.7, y: op.y - lay.bh - 0.7,
+          w: lay.bw + 1.4, h: lay.bh + 1.4 };
+      }).filter(function (b) { return !!b; });
+    }
+    var bedOuter = ringLayout(22, 50, 70, 48, 17, 30, 3.1, 72, null, aspx, aspy, 19);
+    var bedInner = ringLayout(8, 50, 78, 19, 9.5, 36, 2.6, 68, bedBoxes(bedOuter), aspx, aspy, 19);
+    bedOuter = ringLayout(22, 50, 70, 48, 17, 30, 3.1, 72, bedBoxes(bedInner, [0, 1, 6, 7]), aspx, aspy, 19);
+    bedInner = ringLayout(8, 50, 78, 19, 9.5, 36, 2.6, 68, bedBoxes(bedOuter), aspx, aspy, 19);
+    return { rings: true, outer: bedOuter, inner: bedInner };
   }
-  if (n <= 7) return { rings: false, single: ringLayout(n, 50, 80, 32, 14, 30, 5.8, 126) };
-  if (n <= 9) return { rings: true, inner: fullRing(4, 50, 87, 15, 8, 3.0, 84), outer: ringLayout(5, 50, 79, 40, 16, 45, 5.2, 112) };
-  if (n <= 11) return { rings: true, inner: fullRing(4, 50, 87, 15, 8, 3.0, 84), outer: ringLayout(7, 50, 79, 40, 16, 45, 5.2, 112) };
-  return { rings: true, inner: fullRing(6, 50, 87, 20, 9, 2.8, 94), outer: ringLayout(9, 50, 77.5, 41, 16, 45, 4.6, 108) };
+  if (n <= 7) return { single: ringLayout(n, 50, 80, 32, 14, 30, 5.8, 130, null, aspx, aspy, 34) };
+  if (n <= 9) return { single: ringLayout(n, 50, 80, 36, 14, 40, 5.2, 116, null, aspx, aspy, 34) };
+  if (n <= 11) return { single: ringLayout(n, 50, 80, 38, 13.5, 40, 4.8, 116, null, aspx, aspy, 34) };
+  return { single: ringLayout(n, 50, 80, 42, 14, 40, 3.3, 88, null, aspx, aspy, 34) };
 }
-function dayPosFor(seat, n) {
-  var lay = dayLayout(n);
-  if (!lay.rings) return lay.single[seat];
-  return seat < lay.inner.length ? lay.inner[seat] : lay.outer[seat - lay.inner.length];
+function dayPosFor(seat, n, aspx, aspy) {
+  var lay = dayLayout(n, aspx, aspy);
+  var arr = !lay.rings ? lay.single : (seat < lay.inner.length ? lay.inner : lay.outer);
+  var idx = !lay.rings ? seat : (seat < lay.inner.length ? seat : seat - lay.inner.length);
+  var p = arr[idx];
+  return { x: p.x, y: p.y, w: p.w, behind: p.behind };
 }
 /* Court: the accused in the cell; voters sit IN box pews, alternating
    left/right blocks, two rows per side (three for 15-seat and Bedlam
@@ -1257,11 +1468,24 @@ function sceneryDay() {
   var x;
   for (x = 10; x < 1000; x += 46) {
     var h = 34 + ((x * 7) % 22);
-    s += '<polygon points="' + x + ',258 ' + (x + 22) + ',258 ' + (x + 11) + ',' + (258 - h) + '" fill="#5a7048"/>';
+    s += R(x + 9, 254, 4, 12, '#4a3423') +
+      '<polygon points="' + x + ',258 ' + (x + 22) + ',258 ' + (x + 11) + ',' + (258 - h) + '" fill="#5a7048"/>';
   }
   s += hallSVG(false, 0);
-  s += R(0, 250, 1000, 210, '#9a8a6a');
-  s += cobbles(262, 452, '#8a7a5c', '#a8946f', 18, 13);
+  /* Fix-list F3: the ground plane reads green; cobbles remain only as the
+     hall-apron forecourt and the plaza ring immediately around the pit. */
+  s += R(0, 250, 1000, 210, '#5f7040');
+  s += cobbles(284, 318, '#8a7a5c', '#a8946f', 18, 13);
+  (function () {
+    var cx, cy;
+    for (cy = 330; cy < 452; cy += 13) for (cx = 380; cx < 624; cx += 18) {
+      var ex = (cx - 500) / 135, ey = (cy - 390) / 48;
+      if (ex * ex + ey * ey > 1) continue;
+      var off = (Math.round(cy / 13) % 2) * 9;
+      s += '<ellipse cx="' + (cx + off) + '" cy="' + cy + '" rx="9" ry="4.5" fill="' +
+        ((Math.round(cx + cy) % 2) ? '#8a7a5c' : '#a8946f') + '"/>';
+    }
+  })();
   s += fenceSVG(true);
   s += treeSVG(70, 252, 2.2, false) + treeSVG(935, 256, 2.6, false) + treeSVG(280, 258, 1.2, false);
   s += propsSVG(false);
@@ -1342,19 +1566,29 @@ function benchPlanksSVG(lay, seats) {
   });
   return s;
 }
-/* Box-pew fronts, one per voter, drawn OVER the seated voters: backrest
-   behind the shoulders, plank at the hip, and the front panel hiding
-   legs and feet entirely, grounded on the courtroom floor. */
+/* Fix-list F6: joined bench rows, one continuous bench per row per side,
+   drawn OVER the seated voters (upper bodies stay above the bench top,
+   legs and feet hidden, vote chips above heads unobstructed). Mockup
+   form: long plank front, top rail, vertical grooves, faceless rosette
+   carvings, grounded baseboard. */
 function benchFrontOverlaySVG(lay, seats) {
   var s = '';
-  seats.forEach(function (st) {
-    var wpx = Math.round(st.w * 10), pw = wpx + 14;
-    var cx = Math.round(st.x * 10), x0 = cx - Math.round(pw / 2);
-    var py = Math.round((st.y - 5.2) * 4.6), top = py + 8, h = 452 - top;
-    s += '<g data-seat="' + st.p.seat + '">' +
-      R(x0, top, pw, h, '#4a2c16') + R(x0, top, pw, 4, '#5a3a22') +
-      R(x0 + 5, top + 6, 3, h - 12, '#3a2012') + R(x0 + pw - 8, top + 6, 3, h - 12, '#3a2012') +
-      R(x0, 440, pw, 12, '#2c1c10') + '</g>';
+  lay.rows.forEach(function (ry, ri) {
+    [[60, 370, 'L'], [630, 940, 'R']].forEach(function (blk) {
+      var x0 = blk[0] - 7, w = blk[1] - blk[0] + 14;
+      var top = Math.round(ry * 4.6) + 8, h = 452 - top;
+      var g = '<g data-row="' + ri + '" data-side="' + blk[2] + '">' +
+        R(x0, top, w, h, '#4a2c16') + R(x0, top, w, 4, '#5a3a22');
+      var gx;
+      for (gx = x0 + 18; gx < x0 + w - 10; gx += 30) g += R(gx, top + 8, 3, h - 20, '#3a2012');
+      if (h > 60) {
+        [0.3, 0.7].forEach(function (f) { g += rosetteSVG(Math.round(x0 + w * f), top + 26, 11); });
+      } else {
+        g += rosetteSVG(Math.round(x0 + w / 2), top + Math.round((h - 12) / 2), 7);
+      }
+      g += R(x0, 440, w, 12, '#2c1c10') + '</g>';
+      s += g;
+    });
   });
   return '<svg class="benchfront" viewBox="0 0 1000 460" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' + s + '</svg>';
 }
@@ -1828,6 +2062,12 @@ document.getElementById('godMafia').addEventListener('change', function (e) {
 });
 document.getElementById('godDead').addEventListener('change', function (e) {
   document.body.classList.toggle('show-dead', e.target.checked);
+  /* Fix-list F2: the sidebar changes the stage width, so the day ring must
+     re-solve at the live width — otherwise the narrowed stage overlaps. */
+  if (typeof G !== 'undefined' && G && __lastPaint) {
+    paintSceneV6.apply(null, __lastPaint);
+    if (typeof paintRoster === 'function') paintRoster(false);
+  }
 });
 
 /* ---------------- trial record: download + autosave (fix round 1, item 5) ---------------- */
