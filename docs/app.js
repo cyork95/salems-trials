@@ -1674,7 +1674,9 @@ function trialRecord(gs) {
   lines.push('');
   lines.push('## Final role reveal');
   gs.players.forEach(function (p) {
-    lines.push('- ' + p.name + ' — ' + p.role + ' (' + p.faction + ')' + (p.alive ? ' [survived]' : ''));
+    lines.push('- ' + p.name + ' — ' + p.role + ' (' + p.faction + ')' +
+      ' · Personality: ' + (p.personality ? p.personality.n : 'none') +
+      (p.alive ? ' [survived]' : ''));
   });
   var feeds = [];
   if (document.getElementById('godThoughts').checked) feeds.push('thought');
