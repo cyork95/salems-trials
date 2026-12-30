@@ -90,29 +90,119 @@ html, body { background: #17100a; }
 .godviews { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; color: var(--parchment-dim); font-size: .9rem; }
 .godviews input { accent-color: var(--verdict); }
 
-/* scenes */
+/* scenes: v6 fluid stage (inline-SVG set + absolutely placed seats) */
 .scene {
-  border-radius: 10px; padding: 20px; min-height: 300px;
-  display: flex; flex-wrap: wrap; gap: 10px; align-content: flex-start; justify-content: center;
+  border-radius: 10px; padding: 16px;
   border: 1px solid var(--amber-dim); margin: 12px 0 20px;
-  transition: background 1s;
+  background: #14100b;
 }
-.scene-day { background: radial-gradient(circle at 50% 80%, #5a3a16 0%, #2b1c0d 45%, #120b06 100%); }
-.scene-night { background: linear-gradient(180deg, #0a0d1f 0%, #141126 60%, #1c0f16 100%); }
-.scene-court { background: linear-gradient(180deg, #241108 0%, #170b06 60%, #0d0603 100%); }
-.seat { width: 104px; text-align: center; font-size: .72rem; color: var(--parchment-dim); }
-.seat svg { width: 84px; height: 104px; display: block; margin: 0 auto; }
-.seat .who { color: var(--parchment); font-size: .78rem; }
+.scene-day { background: #14100b; }
+.scene-night { background: #070912; }
+.scene-court { background: #120b06; }
+.scene-caption { width: 100%; text-align: center; color: var(--amber); font-style: italic; margin-bottom: 10px; }
+.stage-flex { display: flex; gap: 12px; align-items: stretch; }
+.stage-wrap { position: relative; flex: 1 1 auto; min-width: 0; }
+.stage-svg { width: 100%; height: auto; display: block; border-radius: 6px; }
+.seat {
+  position: absolute; transform: translate(-50%, -100%); z-index: 1;
+  display: flex; flex-direction: column; align-items: center;
+  text-align: center; font-size: .72rem; color: var(--parchment-dim);
+}
+.seat svg.person { width: 100%; height: auto; display: block; transform-origin: 50% 100%; }
+.seat.behind svg.person { order: 3; }
+.seat.behind .who { order: 1; }
+.seat.behind .badge { order: 2; }
+.seat.up svg.person { order: 3; }
+.seat.up .who { order: 1; }
+.seat.up .badge { order: 2; }
+.benchfront-overlay { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.benchfront-overlay svg { width: 100%; height: 100%; }
+.accused-chip {
+  position: absolute; left: 50%; top: 53%; transform: translate(-50%, -100%);
+  z-index: 3; display: flex; flex-direction: column; align-items: center;
+}
+.accused-chip .who {
+  background: rgba(20,12,6,.92); color: #f0e6cc;
+  border: 1px solid var(--amber); border-radius: 6px;
+  padding: 2px 12px; font-size: .8rem; white-space: nowrap;
+}
+.accused-chip .badge {
+  display: inline-block; font-size: .62rem; background: #000; color: var(--amber);
+  border: 1px solid var(--amber-dim); border-radius: 4px; padding: 1px 5px; margin-top: 2px;
+}
+.seat .who {
+  background: rgba(20,12,6,.88); color: #f0e6cc;
+  border: 1px solid rgba(224,164,55,.35); border-radius: 6px;
+  padding: 1px 8px; margin-top: 2px; font-size: .74rem; white-space: nowrap;
+}
 .seat .badge {
   display: inline-block; font-size: .62rem; background: #000; color: var(--amber);
   border: 1px solid var(--amber-dim); border-radius: 4px; padding: 1px 5px; margin-top: 2px;
 }
-.seat.speaking svg { filter: drop-shadow(0 0 10px var(--amber)); }
-.seat.dead { opacity: .55; }
-.seat.dead svg { filter: grayscale(.7) brightness(.8); }
-.seat .ghost { font-style: italic; color: #9db4c0; }
-.seat.accused svg { filter: drop-shadow(0 0 12px var(--verdict)); }
-.scene-caption { width: 100%; text-align: center; color: var(--amber); font-style: italic; }
+.seat.speaking svg.person { transform: scale(1.15); filter: drop-shadow(0 0 10px var(--amber)); }
+.seat.accused svg.person { filter: drop-shadow(0 0 12px var(--verdict)); }
+.seat.dead .ghost { width: 100%; display: flex; justify-content: center; animation: hover 3.2s ease-in-out infinite; }
+.seat.dead .ghost svg.person { width: 62%; }
+.dead-stone { position: absolute; transform: translate(-50%, -100%); }
+.dead-stone svg.stone { width: 100%; height: auto; display: block; }
+@keyframes hover { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes hoverSmall { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1px); } }
+/* Bedlam's dense crowd barely stirs: the small hover keeps ghost boxes stable. */
+.scene.bedlam .seat.dead .ghost { animation-name: hoverSmall; }
+.ember { animation: flick 1.6s ease-in-out infinite alternate; }
+@keyframes flick { from { opacity: .5; } to { opacity: 1; } }
+/* trial vote chips: YEA / NAY / … appear over each voter as they vote */
+.seat.voter .vchip {
+  font-size: .66rem; font-weight: bold; border-radius: 5px; padding: 0 7px; margin-bottom: 2px;
+  background: rgba(20,12,6,.9); border: 1px solid #8a6420; color: #cbb98f;
+}
+.seat.voter .vchip.yea { color: #9dbb7c; border-color: #5a7a48; }
+.seat.voter .vchip.nay { color: #ff8a8a; border-color: #a31621; }
+.seat.voter .vchip.wait { color: #8f8574; }
+.bars-overlay { position: absolute; left: 43%; top: 53%; width: 14%; height: 35.2%; z-index: 2; pointer-events: none; }
+.bars-overlay svg { width: 100%; height: 100%; }
+/* speech bubble: beside the speaker, short tail toward their face */
+.bubble {
+  position: absolute; z-index: 3; max-width: 32%;
+  background: var(--parchment); color: var(--ink);
+  border: 2px solid var(--amber-dim); border-radius: 10px;
+  padding: 8px 12px; font-size: .86rem; line-height: 1.35;
+  box-shadow: 0 4px 18px rgba(0,0,0,.55);
+}
+.bubble .btail {
+  position: absolute; width: 14px; height: 14px;
+  background: inherit; border: inherit; transform: rotate(45deg);
+}
+.bubble.tail-b .btail { bottom: -9px; border-left: none; border-top: none; }
+.bubble.tail-t .btail { top: -9px; border-right: none; border-bottom: none; }
+.bubble.tail-br .btail { right: -9px; top: 38%; border-left: none; border-bottom: none; }
+.bubble.tail-l .btail { left: -9px; top: 38%; border-right: none; border-bottom: none; }
+.bubble.tail-r .btail { right: -9px; top: 38%; border-left: none; border-top: none; }
+/* ghost-chat sidebar: the dead converse here; god view (graveyard talk) reveals it */
+.ghostbar {
+  display: none; width: 228px; flex: 0 0 228px;
+  background: #0e0a06; border: 1px solid var(--amber-dim); border-radius: 8px;
+  padding: 10px 12px; font-size: .8rem; max-height: 560px; overflow: auto;
+}
+.ghostbar h4 { margin: 0 0 6px; color: #9db4c0; font-size: .85rem; }
+.gline { margin-bottom: 6px; color: #b9c6cf; font-style: italic; }
+.gline b { color: #dfe9ee; font-style: normal; }
+body.show-dead .ghostbar { display: block; }
+/* Corrective round C1: .62rem chips on day scenes, shrunken further where crowded. */
+.scene-day .seat .who { font-size: .62rem; padding: 0 4px; }
+.scene.bedlam .seat .who { font-size: .58rem; padding: 0 4px; }
+.scene.bedlam .seat .badge { display: none; }
+.seat.tight .vchip { font-size: .56rem; padding: 0 4px; }
+/* Fix-list F4: the Magistrate sits behind her bench — label above her
+   head, bench front (in the overlay layer) hiding her lower body/feet. */
+.seat.mag .who { order: -1; margin-bottom: 2px; }
+.magbench { position: absolute; z-index: 3; }
+.magbench svg { width: 100%; height: 100%; display: block; }
+.scene.bedlam .bubble { font-size: .78rem; }
+@media (max-width: 860px) {
+  .stage-flex { flex-direction: column; }
+  .ghostbar { width: auto; flex: none; }
+}
 
 /* boards */
 .boards { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 20px; }
@@ -125,7 +215,12 @@ html, body { background: #17100a; }
 .card-seat.dead { border-left-color: #555; background: #b9ad8d; }
 .card-seat.evil-known { border-left-color: var(--verdict); }
 .card-seat .nm { font-weight: bold; }
+.card-seat .badge {
+  display: inline-block; font-size: .68rem; font-weight: normal; background: #1d150c; color: var(--amber);
+  border: 1px solid var(--amber-dim); border-radius: 4px; padding: 0 6px; margin-left: 6px;
+}
 .card-seat .rl { font-style: italic; }
+.card-seat .pz { font-size: .78rem; color: #4a3d28; font-style: italic; }
 .card-seat .th { display: none; font-size: .78rem; color: #4a3d28; }
 body.show-thoughts .card-seat .th { display: block; }
 .court-log {
