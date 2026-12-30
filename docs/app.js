@@ -289,7 +289,10 @@ function fetchLivePrices() {
 }
 /* One structured call. Any failure / timeout / unparseable output -> null,
    and the engine falls back. The game never hangs on a model. */
-function orCall(model, system, user, timeoutMs) {
+/* Playtest round P4: per-call output budgets (generous — full sentences are
+   the requirement; saving tokens is not a goal). The Bedlam budget cap is a
+   separate guardrail and is unchanged. */
+function orCall(model, system, user, timeoutMs, maxTokens) {
   var key = apiKey();
   if (!key) return Promise.resolve(null); // scripted stand-ins
   var ctrl = new AbortController();
@@ -308,7 +311,7 @@ function orCall(model, system, user, timeoutMs) {
         { role: 'system', content: system },
         { role: 'user', content: user }
       ],
-      temperature: 0.9, max_tokens: 400,
+      temperature: 0.9, max_tokens: maxTokens || 1200,
       response_format: { type: 'json_object' }
     })
   })
@@ -365,21 +368,145 @@ function standIn(pick, gs, p, legal, kind) {
     return { target: rnd(pool) };
   }
   if (kind === 'speech') {
-    var lines = [
-      'I have watched, and I have marked thee. The guilty squirm when the fire pops.',
-      'A quiet day makes a loud night. Someone here is lying through their teeth.',
-      'I say we press the silent ones. The innocent love to talk.',
-      'My dreams were full of crows. One of them wore thy face.',
-      'Thee over there — thou hast the look of one who dines with the devil.'
-    ];
-    return { text: rnd(lines), thought: 'Trust no one; survive the vote.', accuse: -1 };
+    return { text: fallbackLine(gs, 'speech', SPEECH_LINES), thought: fallbackLine(gs, 'sthought', SPEECH_THOUGHTS), accuse: -1 };
   }
   if (kind === 'accuse') return { accuse: rnd(legal) };
-  if (kind === 'defense') return { text: 'Good souls, I am but a humble ' + p.role + ', wrongly taken. Spare me and I shall serve thee.' };
+  if (kind === 'defense') return { text: fillName(fallbackLine(gs, 'defense', DEFENSE_LINES, p.seat), p) };
   if (kind === 'vote') return { vote: gs.rand() < 0.55 ? 'guilty' : 'innocent' };
-  if (kind === 'will') return { will: p.name + ', ' + p.role + '. ' + 'I kept my counsel and did my duty.' };
-  if (kind === 'deathnote') return { note: 'The night provides.' };
+  if (kind === 'will') return { will: fillName(fallbackLine(gs, 'will', WILL_LINES, p.seat), p) };
+  if (kind === 'deathnote') return { note: fallbackLine(gs, 'deathnote', DEATHNOTE_LINES) };
   return {};
+}
+/* Playtest round P5: fallback pools — at least 6 distinct lines per prose
+   type. {name}/{role} are filled from the seat; see fillName. */
+var SPEECH_LINES = [
+  'I have watched, and I have marked thee. The guilty squirm when the fire pops.',
+  'A quiet day makes a loud night. Someone here is lying through their teeth.',
+  'I say we press the silent ones. The innocent love to talk.',
+  'My dreams were full of crows. One of them wore thy face.',
+  'Thee over there — thou hast the look of one who dines with the devil.',
+  'The fire burns steady, but someone here keeps looking at the door.',
+  'Mark who times their smiles. I have, and mine ran cold.',
+  'A still tongue makes a busy knife. I am watching the quiet bench.',
+  'Three nights I have slept poorly, and each dawn finds us fewer.',
+  'Someone at this fire wears a borrowed face. I mean to learn whose.',
+  'The innocent speak plain. Mark who rehearses.',
+  'I trust the flame more than I trust thy neighbour.',
+  'Ask who profits from the night, and thou wilt find thy villain.',
+  'My grandmother read guilt in supper crumbs. I read it in silences.',
+  'Thee laughs too ready at the rope. Remember whose neck it nears.',
+  'A vote is a stone. I am choosing where mine falls.',
+  'Yesterday’s gossip is today’s shroud. Speak carefully.',
+  'The devil keeps a ledger, and I have seen him writing.',
+  'Whoever prayed loudest this morning slept soundest last night.',
+  'I would rather hang a talker than trust a whisperer.',
+  'Thee claims the town’s love, yet the town keeps dying.',
+  'Blood on the green, honey on the tongue — I am done with honey.',
+  'Sleep with thy door barred, friends. One of us bars it from without.',
+  'I have buried two neighbours this week. My patience is buried with them.',
+  'The crows gather earlier each day. They know something we refuse to.',
+  'Point me at a liar and I shall point thee at a corpse-in-waiting.',
+  'Soft hands, soft voice, hard heart — I have met thy kind before.',
+  'Thee swears by heaven while dealing below. I see the cards.',
+  'Let the guilty step forward, that the rest of us may sit.',
+  'I dreamed the gallows spoke my name. It misspoke — it meant thine.',
+  'Every dawn thins us. Today we thin the wicked instead.',
+  'No more sighing. Name a name, and let the town decide.'
+];
+var SPEECH_THOUGHTS = [
+  'Trust no one; survive the vote.',
+  'Someone lied today. I heard the seam in it.',
+  'Count the quiet ones twice.',
+  'The guilty always speak first, or never.',
+  'Watch the hands, not the mouths.',
+  'If they come for me tonight, my will says the rest.',
+  'That laugh was rehearsed.',
+  'Note who the Speaker avoids naming.',
+  'Thee protests exactly enough, and not one word more.',
+  'My money is on the pious one.',
+  'Sleep light. Bar the door.',
+  'Tomorrow I press the silent bench.',
+  'Two players, one story. One of them is true.',
+  'The jailer knows something. Or nothing. Both look the same.',
+  'If I die tonight, start with the flatterers.',
+  'The widow weeps, but her eyes are dry.',
+  'Someone keeps glancing at the door. Interesting.',
+  'Thee thanked the town too warmly for a morning with a corpse.',
+  'A liar counts votes; an innocent counts friends.',
+  'The night took the Doctor. The night knew exactly where to look.',
+  'Patience. The rope is patient too.',
+  'I mark the ones who never ask questions.',
+  'Innocence is quiet. This table is loud.',
+  'Tomorrow’s dead are speaking today — listen.'
+];
+var DEFENSE_LINES = [
+  'Good souls, I am but a humble {role}, wrongly taken. Spare me and I shall serve thee.',
+  'Good neighbours, I have broken no law of this town. Let me stand beside thee, not below thee.',
+  'Thou knowest my name and my labour. I am {name}, and I am innocent of this charge.',
+  'If I hang this noon, the wicked sup well tonight. I am no villain — spare thy neighbour.',
+  'Look upon my work, not upon rumour. I have served Salem whole, and serve it still.',
+  'Thee would hang an innocent to feel safe by supper. I plead plainly: I did no wrong.',
+  'I am {name}, and my hands are clean of this. Send me back to my labour.',
+  'Hang me and the night laughs. I am thy {role}, neighbours, nothing more and nothing worse.'
+];
+var WILL_LINES = [
+  '{name}, {role}. I kept my counsel and did my duty.',
+  'I, {name}, being of sound mind, leave my suspicion to the town: watch the quiet ones.',
+  'Seat held by {name}, a {role}. If I am slain, look first to those who pressed me.',
+  'This is the will of {name}. I did my office faithfully; forgive what I left undone.',
+  '{name}, {role}, writ plain: trust the fire, question the smiles, and hang no innocent.',
+  'Let it be known {name} served the town as {role} and died with a clear breast.',
+  'I, {name}, {role} by office, charge the town: believe no whisper without a name.',
+  '{name} here. If the dawn finds me cold, the quiet bench did it.',
+  'By my hand, {name}, {role}: I hid nothing that mattered, and little that did not.',
+  'Hear me, Salem: {name} dies (if I die) as I lived — certain of my neighbours’ guilt.',
+  'To whomever reads this: I am {name}, and I held my office against the night.',
+  '{name}, {role}, last ink: spare the talkers, hang the flatterers.'
+];
+var DEATHNOTE_LINES = [
+  'The night provides.',
+  'Tell the dawn I kept my silence.',
+  'No coin, no confession — only this.',
+  'Thee will know me by my absence.',
+  'Ashes to ashes; the town decides the rest.',
+  'I left the lamp lit. Follow it home.',
+  'Count the house empty; the fault is not mine.',
+  'Sleep came early, and not from weariness.',
+  'Remember me kindly, and avenge me promptly.',
+  'The dark asked, and I answered.'
+];
+function fillName(line, p) {
+  return String(line).replace(/\{name\}/g, p.name).replace(/\{role\}/g, p.role);
+}
+/* Playtest round P5: never serve the same fallback line twice in one game.
+   Non-interpolated pools (speech, thoughts, death notes, grave chat) track
+   game-wide; {name}/{role} pools (wills, defenses) track per seat, since the
+   filled strings differ by player anyway. Each pool resets only once
+   exhausted — size every pool past one game's worst case. */
+function fallbackLine(gs, type, pool, seatKey) {
+  gs.usedFallback = gs.usedFallback || {};
+  var key = seatKey == null ? type : type + ':' + seatKey;
+  var used = gs.usedFallback[key] = gs.usedFallback[key] || [];
+  var avail = pool.filter(function (l) { return used.indexOf(l) < 0; });
+  if (!avail.length) { used.length = 0; avail = pool.slice(); }
+  var pick = avail[Math.floor(gs.rand() * avail.length) % avail.length];
+  used.push(pick);
+  return pick;
+}
+/* Playtest round P7: scrub bracketed placeholders models sometimes leave
+   (e.g. [name], [player], [target]) — a fitting generic, never raw brackets. */
+function cleanProse(s) {
+  s = String(s == null ? '' : s);
+  s = s.replace(/\s*\[[^\[\]]{1,30}\]/g, ' that soul');
+  return s.replace(/[ \t]+/g, ' ').replace(/\s+\n/g, '\n').trim();
+}
+/* Playtest round P4: if a response still hits its token cap, trim to the last
+   complete sentence before display/record — never ship a mid-word cut. */
+function fullSentences(s) {
+  s = String(s == null ? '' : s).trim();
+  if (!s) return s;
+  var m = s.match(/^[\s\S]*[.!?…](?=["'”’)\]]?(?:\s|$))/);
+  return m ? m[0].trim() : s;
 }
 
 /* ---------------- prompts (structured JSON demanded, evil may fake wills) ---------------- */
@@ -388,11 +515,18 @@ function baseDossier(gs, p) {
     return q.alive && q.seat !== p.seat && q.faction === p.faction &&
       (p.faction === 'mafia' || p.faction === 'coven');
   }).map(function (q) { return q.name + ' (seat ' + q.seat + ')'; });
+  /* Playtest round P8: every prompt names the souls actually at THIS table
+     (living, with their real seat numbers) so no model must guess at seats. */
+  var roster = gs.players.filter(function (q) { return q.alive; })
+    .map(function (q) { return q.name + ' (seat ' + q.seat + ')'; }).join(', ');
   var ctx = gs.size >= 30 ? gs.summary : gs.history.slice(-6).join('\n');
   return 'Thou art ' + p.name + ', secretly a ' + p.role + ' (' + p.faction + ') in ' +
     "Salem's Trials, a social-deduction game. Day 'tis spoken in period voice with " +
     'dry gallows humour. ' +
     (p.personality ? personalityLine(p) + ' Stay in this humour in every answer. ' : '') +
+    'Souls at this table (the living, and no others): ' + roster + '. ' +
+    'Speak of players by NAME. Use seat numbers only inside thy JSON answer, ' +
+    'and only seats from this list. ' +
     (mates.length ? 'Thy secret fellows: ' + mates.join(', ') + '. ' : '') +
     'Recent events:\n' + (ctx || '(nothing yet)') +
     '\nThy will so far: ' + (p.will || '(blank)') +
@@ -403,10 +537,15 @@ function askNight(gs, p, legalTargets) {
   var usr = baseDossier(gs, p) + '\nNight falls. Thy role: ' + p.role +
     '. Legal targets (seat numbers): [' + legalTargets.join(', ') +
     ']. Choose wisely; illegal numbers are ignored and a random legal target is used.';
-  return orCall(p.model, sys, usr, gs.size >= 30 ? 20000 : 25000).then(function (o) {
+  return orCall(p.model, sys, usr, gs.size >= 30 ? 20000 : 25000, 1200).then(function (o) {
     if (o && typeof o.target === 'number' && (o.target === -1 || legalTargets.indexOf(o.target) >= 0)) {
-      if (o.thought) p.privateThought = String(o.thought).slice(0, 300);
-      if (typeof o.note === 'string' && o.note.length > 2) p.pendingNote = String(o.note).slice(0, 140);
+      if (o.thought) p.privateThought = fullSentences(cleanProse(String(o.thought).slice(0, 600)));
+      if (typeof o.note === 'string' && o.note.length > 2) p.pendingNote = fullSentences(cleanProse(String(o.note).slice(0, 300)));
+      /* Playtest round P3: mafia/coven night thoughts join the unified feed
+         as faction lines (god-view mafia toggle filters them). */
+      if (o.thought && (p.faction === 'mafia' || p.faction === 'coven')) {
+        say('<span>' + esc(p.name) + ' (' + esc(p.role) + '): ' + esc(p.privateThought) + '</span>', 'whisper-' + p.faction);
+      }
       return o.target;
     }
     var s = standIn(null, gs, p, legalTargets, 'night');
@@ -457,10 +596,10 @@ function learningsNight(gs, choices) {
 function askSpeech(gs, p) {
   var sys = 'Thou playest social deduction. Answer ONLY as JSON: {"text": "<one or two sentences, period voice>", "thought": "<private thought>", "accuse": <seat number or -1>}';
   var usr = baseDossier(gs, p) + '\nDay ' + gs.day + ' discussion. Speak briefly, then name whom thou suspectest (or -1).';
-  return orCall(p.model, sys, usr, 25000).then(function (o) {
+  return orCall(p.model, sys, usr, 25000, 1200).then(function (o) {
     if (o && typeof o.text === 'string') {
-      if (o.thought) p.privateThought = String(o.thought).slice(0, 300);
-      return { text: String(o.text).slice(0, 400), accuse: (typeof o.accuse === 'number' ? o.accuse : -1) };
+      if (o.thought) p.privateThought = fullSentences(cleanProse(String(o.thought).slice(0, 600)));
+      return { text: fullSentences(cleanProse(String(o.text).slice(0, 800))), accuse: (typeof o.accuse === 'number' ? o.accuse : -1) };
     }
     return standIn(null, gs, p, null, 'speech');
   });
@@ -468,8 +607,8 @@ function askSpeech(gs, p) {
 function askDefense(gs, p) {
   var sys = 'Answer ONLY as JSON: {"text": "<thy defense, one or two sentences, period voice>"}';
   var usr = baseDossier(gs, p) + '\nThou standest accused in the dock. Defend thyself!';
-  return orCall(p.model, sys, usr, 25000).then(function (o) {
-    if (o && typeof o.text === 'string') return String(o.text).slice(0, 400);
+  return orCall(p.model, sys, usr, 25000, 1200).then(function (o) {
+    if (o && typeof o.text === 'string') return fullSentences(cleanProse(String(o.text).slice(0, 800)));
     return standIn(null, gs, p, null, 'defense').text;
   });
 }
@@ -477,7 +616,7 @@ function askVote(gs, p, accused) {
   var sys = 'Answer ONLY as JSON: {"vote": "guilty" | "innocent"}';
   var usr = baseDossier(gs, p) + '\nThe accused is ' + accused.name +
     ' (seat ' + accused.seat + '). Vote guilty or innocent.';
-  return orCall(p.model, sys, usr, 20000).then(function (o) {
+  return orCall(p.model, sys, usr, 20000, 800).then(function (o) {
     if (o && (o.vote === 'guilty' || o.vote === 'innocent')) return o.vote;
     return standIn(null, gs, p, null, 'vote').vote;
   });
@@ -836,17 +975,30 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
+/* Playtest round P3: feed tags + classes. Every line carries its colour AND
+   a text tag, so colour is never the only signal. Public lines carry [town]. */
+var FEED_TAGS = {
+  thought: 'thought', grave: 'grave',
+  'whisper-mafia': 'mafia', 'whisper-coven': 'coven', 'whisper-wolf': 'wolf'
+};
 function say(html, cls) {
   var log = document.getElementById('courtLog');
   var div = document.createElement('div');
+  var tag = (cls && FEED_TAGS[cls]) || 'town';
   if (cls) div.className = cls;
-  div.innerHTML = html;
+  div.innerHTML = '<span class="ftag ftag-' + tag + '">[' + tag + ']</span> ' + html;
   log.appendChild(div);
   log.scrollTop = log.scrollHeight;
   // Mirror the public log for the downloadable trial record (item 5).
   if (typeof G !== 'undefined' && G && G.record) {
-    var kind = (cls === 'thought' || cls === 'whisper' || cls === 'grave') ? cls : 'public';
-    G.record.push({ kind: kind, text: div.textContent.replace(/\s+/g, ' ').trim() });
+    var kind = (cls === 'thought' || cls === 'grave' || (cls && cls.indexOf('whisper') === 0)) ? (cls.indexOf('whisper') === 0 ? 'whisper' : cls) : 'public';
+    /* Playtest round P6: block-aware record text — headings and body stay on
+       separate lines instead of running together. */
+    var withBreaks = div.innerHTML.replace(/<(div|p|br|li|h\d)[^>]*>/gi, '\n')
+      .replace(/<\/(div|p|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, '');
+    var text = withBreaks.split('\n').map(function (x) { return x.replace(/\s+/g, ' ').trim(); })
+      .filter(function (x) { return x; }).join('\n');
+    G.record.push({ kind: kind, text: text });
   }
 }
 /* ---------------- v6 seats, bubble, ghost sidebar ---------------- */
@@ -885,12 +1037,9 @@ function deadStonesHTML() {
   });
   return s;
 }
-function ghostBarHTML() {
-  return '<aside class="ghostbar" aria-label="Graveyard talk"><h4>Graveyard talk</h4><div class="glines">' +
-    G.deadChat.map(function (g) {
-      return '<div class="gline"><b>' + esc(g.name) + ':</b> ' + esc(g.text) + '</div>';
-    }).join('') + '</div></aside>';
-}
+/* Playtest round P3: the separate graveyard sidebar is gone (function
+   removed) — dead chat joins the single unified feed (Court record panel).
+   Ghosts, tombstones, and the grave feed toggle stay as they were. */
 /* Corrective round C2: the speech bubble is placed geometrically. Every
    candidate box is tested against every sprite/chip blocker rect and the
    first clear one wins; the sky strip above the scene is the fallback. */
@@ -901,34 +1050,48 @@ function boxClear(b, blocks) {
   for (var i = 0; i < blocks.length; i++) if (rectsHit(b, blocks[i])) return false;
   return true;
 }
-/* Sprite+chip blocker rects for the day ring, in stage % coords. The seat
-   box holds sprite above its anchor plus chips; the speaker is skipped so
-   the bubble may sit beside them. Fix-list F1: the Town Hall facade
-   (walls x340-660, roof apex y2, doorstep y262 in stage units) is a
-   blocker too — the bubble may never cover any part of it. */
-function dayBlockers(skipSeat, aspx, aspy) {
-  var blocks = [{ x: 33, y: 0, w: 34, h: 58 }];
+/* Sprite+chip blocker rects for the day ring, in stage % coords. Every other
+   seat holds its sprite plus chips; the speaker's own sprite is skipped so the
+   bubble may sit beside them, but the speaker's own name chip is a blocker.
+   Fix-list F1: the Town Hall facade (walls x340-660, roof apex y2, doorstep
+   y262 in stage units, sign included) is a blocker too — the bubble may never
+   cover any part of it. */
+function dayBlockers(seat, sp, aspx, aspy) {
+  /* Hall facade plus the fire pit's flames and logs — the bubble may cover
+     only faint smoke, never the sign, walls, or fire. */
+  var blocks = [{ x: 33, y: 0, w: 34, h: 58 }, { x: 46.5, y: 73, w: 7, h: 11 }];
   for (var i = 0; i < G.size; i++) {
-    if (i === skipSeat) continue;
+    if (i === seat) continue;
     var p = dayPosFor(i, G.size, aspx, aspy);
     var sh = p.w * 2.7 + 7;
     blocks.push({ x: p.x - p.w / 2 - 0.6, y: p.y - sh, w: p.w + 1.2, h: sh });
   }
+  /* Playtest round P1: the speaker's own chip is never covered. */
+  var selfH = (sp.w || 6) * 2.7 + 7;
+  blocks.push({ x: sp.x - (sp.w || 6) / 2 - 0.6, y: sp.y - selfH - 4.5, w: (sp.w || 6) + 1.2, h: 4.5 });
   return blocks;
 }
+/* Playtest round P1: the bubble has NO tail and prefers the upper-middle of
+   the stage — the speaker highlight (glow + scale) plus the phase banner say
+   who is talking. Side/sky placements survive only as clear-sky fallbacks. */
 function bubbleHTML(sp, text, seat, aspx, aspy) {
-  var blocks = dayBlockers(seat, aspx, aspy);
+  var blocks = dayBlockers(seat, sp, aspx, aspy);
   var estH = Math.max(12, Math.min(26, 6 + Math.ceil(text.length / 42) * 4));
   var selfH = (sp.w || 6) * 2.7 + 7;
-  /* Fix-list F1: the sky fallback is narrower (24%) and hugs the hall-free
-     edge — left sky for left-half speakers, right sky for right-half ones —
-     so even with padding it ends clear of the hall rect. */
   var estSky = Math.min(30, estH * 1.3);
   var cands = [
-    { x: sp.x + 6, y: sp.y - estH - 8, w: 30, h: estH, tail: ' tail-l', side: true },
-    { x: sp.x - 36, y: sp.y - estH - 8, w: 30, h: estH, tail: ' tail-r', side: true },
-    { x: sp.x - 15, y: sp.y - selfH - estH - 2, w: 30, h: estH, tail: ' tail-t' },
-    { x: sp.x < 50 ? 1 : 70, y: 2, w: 24, h: estSky, tail: ' tail-t' }
+    { x: 35, y: 4, w: 30, h: estH },
+    { x: 53, y: 4, w: 30, h: estH },
+    { x: 17, y: 4, w: 30, h: estH },
+    { x: 35, y: 13, w: 30, h: estH },
+    /* Centre floor below the hall — the most central clear sky on day scenes. */
+    { x: 35, y: 58, w: 30, h: estH },
+    { x: 53, y: 58, w: 30, h: estH },
+    { x: 17, y: 58, w: 30, h: estH },
+    { x: sp.x + 6, y: sp.y - estH - 8, w: 30, h: estH },
+    { x: sp.x - 36, y: sp.y - estH - 8, w: 30, h: estH },
+    { x: sp.x - 15, y: sp.y - selfH - estH - 2, w: 30, h: estH },
+    { x: sp.x < 50 ? 1 : 70, y: 2, w: 24, h: estSky }
   ];
   var pick = cands[cands.length - 1];
   for (var i = 0; i < cands.length; i++) {
@@ -940,16 +1103,44 @@ function bubbleHTML(sp, text, seat, aspx, aspy) {
   }
   var left = Math.max(1, Math.min(99 - pick.w, pick.x));
   var top = Math.max(1, Math.min(95 - pick.h, pick.y));
-  var wstr = 'width:' + pick.w + '%';
-  if (pick.side) {
-    return '<div class="bubble' + pick.tail + '" style="left:' + left.toFixed(1) + '%;top:' +
-      top.toFixed(1) + '%;' + wstr + '">' + '<div class="btail"></div>' +
-      '<div class="btext">' + esc(text) + '</div></div>';
+  return '<div class="bubble" style="left:' + left.toFixed(1) + '%;top:' + top.toFixed(1) +
+    '%;width:' + pick.w + '%">' + '<div class="btext">' + esc(text) + '</div></div>';
+}
+/* Playtest round P1: court bubble blockers, in stage units (1000x460): the
+   moon window + frame, the title band, the Magistrate's label, every voter
+   seat with its chip, and the accused chip (the speaker's own chip). */
+function courtBlockers(pews) {
+  var blocks = [
+    { x: 813, y: 10, w: 124, h: 130 },
+    { x: 200, y: 12, w: 600, h: 48 },
+    { x: 340, y: 62, w: 290, h: 34 }
+  ];
+  pews.forEach(function (s) {
+    var feet = s.y * 4.6, spriteH = s.w * 12.5, cx = s.x * 10;
+    blocks.push({ x: cx - (s.w * 10) / 2 - 6, y: feet - spriteH - 22, w: s.w * 10 + 12, h: spriteH + 22 });
+  });
+  blocks.push({ x: 436, y: 214, w: 128, h: 32 });
+  return blocks;
+}
+/* Playtest round P1: the court bubble sits in the upper-middle, tail-less,
+   at the first candidate clear of the window, title, magistrate label, and
+   every chip — including the accused's own. */
+function courtBubbleHTML(text, pews) {
+  var estH = Math.min(26, 4 + Math.ceil(text.length / 40) * 4);
+  var cands = [
+    { x: 36, y: 13, w: 28 }, { x: 53, y: 13, w: 28 }, { x: 19, y: 13, w: 28 },
+    { x: 36, y: 21, w: 28 }, { x: 53, y: 21, w: 28 }, { x: 19, y: 21, w: 28 }
+  ];
+  var blocks = courtBlockers(pews);
+  var pick = cands[0], i, c;
+  for (i = 0; i < cands.length; i++) {
+    c = {
+      x: cands[i].x * 10, y: cands[i].y * 4.6, w: cands[i].w * 10, h: estH * 4.6
+    };
+    if (boxClear(c, blocks)) { pick = cands[i]; break; }
   }
-  var tx = Math.max(6, Math.min(88, sp.x - left));
-  return '<div class="bubble' + pick.tail + '" style="left:' + left.toFixed(1) + '%;top:' + top.toFixed(1) + '%;' + wstr + '">' +
-    '<div class="btail" style="left:' + tx.toFixed(1) + '%"></div>' +
-    '<div class="btext">' + esc(text) + '</div></div>';
+  return '<div class="bubble" style="left:' + pick.x + '%;top:' + pick.y +
+    '%;width:' + pick.w + '%">' + '<div class="btext">' + esc(text) + '</div></div>';
 }
 /* Fix-list F2: live stage px-per-unit, measured from the rendered wrap so the
    narrowed graveyard-sidebar stage solves with correctly inflated chip boxes.
@@ -1006,9 +1197,10 @@ function paintSceneV6(mode, caption, highlightSeat, accusedSeat, bubbleText) {
         esc(modelBadge(acc.model)) + '</div></div>';
       over += '<div class="bars-overlay">' + barsOverlaySVG() + '</div>';
     }
+    /* Playtest round P1: tail-less, upper-middle, clear of the window, title,
+       magistrate label, and every chip including the accused's own. */
     if (bubbleText != null && acc) {
-      bubble = '<div class="bubble tail-br" style="left:3%;top:13%;width:30%">' +
-        '<div class="btext">' + esc(bubbleText) + '</div></div>';
+      bubble = courtBubbleHTML(bubbleText, pews);
     }
   } else {
     scene.className = 'scene scene-day' + bedlam;
@@ -1022,7 +1214,7 @@ function paintSceneV6(mode, caption, highlightSeat, accusedSeat, bubbleText) {
   }
   scene.innerHTML = '<div class="scene-caption">' + esc(caption) + '</div>' +
     '<div class="stage-flex"><div class="stage-wrap">' + stage + seats + over + bubble +
-    '</div>' + ghostBarHTML() + '</div>';
+    '</div></div>';
 }
 var __lastPaint = null;
 function paintScene(mode, caption, highlightSeat, accusedSeat, bubbleText) {
@@ -1498,11 +1690,18 @@ function sceneryNight(n) {
   var s = '<defs><linearGradient id="nightSky" x1="0" y1="0" x2="0" y2="1">' +
     '<stop offset="0" stop-color="#0b1030"/><stop offset="1" stop-color="#241a3a"/></linearGradient></defs>';
   s += R(0, 0, 1000, 250, 'url(#nightSky)');
-  var i;
-  for (i = 0; i < 46; i++) {
-    var sx = (i * 167 + 31) % 1000, sy = (i * 89 + 17) % 250;
-    s += C(sx, sy, i % 3 === 0 ? 1.6 : 1, '#e8ecf4',
-      ' opacity="' + (0.4 + ((i * 13) % 10) / 16).toFixed(2) + '"');
+  /* Playtest round P2: natural star scatter — seeded pseudo-random positions,
+     sizes, and brightness; no rows, columns, or grid. The hall covers what
+     falls behind it, as before. */
+  var i, sseed = 123456789;
+  function srand() {
+    sseed = (sseed * 1664525 + 1013904223) >>> 0;
+    return sseed / 4294967296;
+  }
+  for (i = 0; i < 64; i++) {
+    var sx = (srand() * 1000).toFixed(1), sy = (srand() * 250).toFixed(1);
+    var sr = (0.8 + srand() * 1.4).toFixed(2);
+    s += C(sx, sy, sr, '#e8ecf4', ' opacity="' + (0.3 + srand() * 0.7).toFixed(2) + '"');
   }
   s += C(880, 60, 40, '#e8e4d0', ' opacity="0.25"') + C(880, 60, 24, '#f0ead0');
   s += hallSVG(true, n);
@@ -1687,16 +1886,26 @@ var GRAVE_LINES = [
   'Bury my boots with me. I shall need them for the walk I did not take.',
   'Hush — the living argue again. They hear nothing, though we shout.',
   'I kept my counsel in life; in death I spend it freely, and none listen.',
-  'The stones are cold, but the company is honest at last.'
+  'The stones are cold, but the company is honest at last.',
+  'I warned them at the fire. The fire remembers; they do not.',
+  'Death is only exile with better company.',
+  'Tell my widow the garden wants weeding, and the town wants watching.',
+  'I died naming no names. That was my error; learn from it.',
+  'The rope remembers every neck. It will remember theirs.',
+  'Being right too late is the local custom.',
+  'I haunt the chatterbox first. Thee knows why.',
+  'My shroud has no pockets, but I kept the receipts.',
+  'Vote with thy conscience, if thou canst find it.',
+  'The living vote; the dead only watch. Watch with me.'
 ];
 function deadChatLine(gs, p) {
   var sys = 'Answer ONLY as JSON: {"text": "<one line from the grave, period voice>"}';
   var usr = baseDossier(gs, p) + '\nThou art DEAD, a ghost hovering by thy tombstone. ' +
     'Speak one short line to the other ghosts (flavour only; thou canst affect nothing).';
-  return orCall(p.model, sys, usr, 15000).then(function (o) {
+  return orCall(p.model, sys, usr, 15000, 1200).then(function (o) {
     var t = (o && typeof o.text === 'string' && o.text.length > 3)
-      ? String(o.text).slice(0, 300)
-      : GRAVE_LINES[Math.floor(gs.rand() * GRAVE_LINES.length) % GRAVE_LINES.length];
+      ? fullSentences(cleanProse(String(o.text).slice(0, 600)))
+      : fallbackLine(gs, 'grave', GRAVE_LINES);
     gs.deadChat.push({ name: p.name, text: t });
     if (gs.deadChat.length > 30) gs.deadChat = gs.deadChat.slice(-30);
     say('<span class="grave">' + esc(p.name) + ' murmurs: ' + esc(t) + '</span>', 'grave');
@@ -1721,10 +1930,10 @@ function deadSpeak(gs) {
 function askWill(gs, p) {
   var sys = 'Answer ONLY as JSON: {"will": "<thy will, a few lines>"} Evil roles may write FALSE wills.';
   var usr = baseDossier(gs, p) + '\nNight ' + gs.day + '. Write (or update) thy will.';
-  return orCall(p.model, sys, usr, 20000).then(function (o) {
+  return orCall(p.model, sys, usr, 20000, 1500).then(function (o) {
     var fromModel = (o && typeof o.will === 'string' && o.will.length > 3);
     var w = fromModel
-      ? String(o.will).slice(0, 500)
+      ? fullSentences(cleanProse(String(o.will).slice(0, 1200)))
       : standIn(null, gs, p, null, 'will').will;
     // Forger rewrite: if a Forger targeted this corpse, their fiction wins
     p.will = p.forgedWill || w;
@@ -2091,14 +2300,17 @@ document.getElementById('godMafia').addEventListener('change', function (e) {
   document.body.classList.toggle('show-mafia', e.target.checked);
 });
 document.getElementById('godDead').addEventListener('change', function (e) {
+  /* Playtest round P3: no sidebar remains, so no stage re-solve is needed —
+     the toggle only filters grave lines in the unified feed. */
   document.body.classList.toggle('show-dead', e.target.checked);
-  /* Fix-list F2: the sidebar changes the stage width, so the day ring must
-     re-solve at the live width — otherwise the narrowed stage overlaps. */
-  if (typeof G !== 'undefined' && G && __lastPaint) {
-    paintSceneV6.apply(null, __lastPaint);
-    if (typeof paintRoster === 'function') paintRoster(false);
-  }
 });
+/* Playtest round P3: the god-view feeds start ON — sync the body filter
+   classes to the checked toggles at boot, not only on change. */
+(function syncGodviewAtBoot() {
+  document.body.classList.toggle('show-thoughts', document.getElementById('godThoughts').checked);
+  document.body.classList.toggle('show-mafia', document.getElementById('godMafia').checked);
+  document.body.classList.toggle('show-dead', document.getElementById('godDead').checked);
+})();
 
 /* ---------------- trial record: download + autosave (fix round 1, item 5) ---------------- */
 function willLine(p) {

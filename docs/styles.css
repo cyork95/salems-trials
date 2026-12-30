@@ -169,25 +169,8 @@ html, body { background: #17100a; }
   padding: 8px 12px; font-size: .86rem; line-height: 1.35;
   box-shadow: 0 4px 18px rgba(0,0,0,.55);
 }
-.bubble .btail {
-  position: absolute; width: 14px; height: 14px;
-  background: inherit; border: inherit; transform: rotate(45deg);
-}
-.bubble.tail-b .btail { bottom: -9px; border-left: none; border-top: none; }
-.bubble.tail-t .btail { top: -9px; border-right: none; border-bottom: none; }
-.bubble.tail-br .btail { right: -9px; top: 38%; border-left: none; border-bottom: none; }
-.bubble.tail-l .btail { left: -9px; top: 38%; border-right: none; border-bottom: none; }
-.bubble.tail-r .btail { right: -9px; top: 38%; border-left: none; border-top: none; }
-/* ghost-chat sidebar: the dead converse here; god view (graveyard talk) reveals it */
-.ghostbar {
-  display: none; width: 228px; flex: 0 0 228px;
-  background: #0e0a06; border: 1px solid var(--amber-dim); border-radius: 8px;
-  padding: 10px 12px; font-size: .8rem; max-height: 560px; overflow: auto;
-}
-.ghostbar h4 { margin: 0 0 6px; color: #9db4c0; font-size: .85rem; }
-.gline { margin-bottom: 6px; color: #b9c6cf; font-style: italic; }
-.gline b { color: #dfe9ee; font-style: normal; }
-body.show-dead .ghostbar { display: block; }
+/* Playtest round P1: the speech bubble has no tail. Playtest round P3: the
+   graveyard sidebar is gone — dead chat joins the unified Court record feed. */
 /* Corrective round C1: .62rem chips on day scenes, shrunken further where crowded. */
 .scene-day .seat .who { font-size: .62rem; padding: 0 4px; }
 .scene.bedlam .seat .who { font-size: .58rem; padding: 0 4px; }
@@ -201,7 +184,6 @@ body.show-dead .ghostbar { display: block; }
 .scene.bedlam .bubble { font-size: .78rem; }
 @media (max-width: 860px) {
   .stage-flex { flex-direction: column; }
-  .ghostbar { width: auto; flex: none; }
 }
 
 /* boards */
@@ -231,10 +213,30 @@ body.show-thoughts .card-seat .th { display: block; }
 .court-log .death { color: #ff8a8a; }
 .court-log .verdict-g { color: #ff6b6b; font-weight: bold; }
 .court-log .verdict-i { color: #9dbb7c; font-weight: bold; }
-.court-log .whisper, .court-log .thought, .court-log .grave { display: none; font-style: italic; color: #8fa3b8; }
-body.show-mafia .court-log .whisper { display: block; }
+/* Playtest round P3: one unified, colour-coded feed. Every line carries its
+   colour AND a text tag ([town]/[mafia]/[coven]/[wolf]/[grave]/[thought]).
+   Cody's colours: mafia red, coven purple, wolf grey, grave blue,
+   thoughts italic amber, public parchment. Faction lines show only when
+   their god-view feed toggle is on (all on by default). */
+.court-log .thought, .court-log .grave,
+.court-log .whisper-mafia, .court-log .whisper-coven, .court-log .whisper-wolf {
+  display: none; font-style: italic;
+}
+.court-log .thought { color: var(--amber); }
+.court-log .grave { color: #7fb2e8; }
+.court-log .whisper-mafia { color: #e06a6a; }
+.court-log .whisper-coven { color: #b48ae0; }
+.court-log .whisper-wolf { color: #9aa0a8; }
+body.show-mafia .court-log .whisper-mafia,
+body.show-mafia .court-log .whisper-coven,
+body.show-mafia .court-log .whisper-wolf { display: block; }
 body.show-thoughts .court-log .thought { display: block; }
 body.show-dead .court-log .grave { display: block; }
+.court-log .ftag {
+  display: inline-block; font-style: normal; font-size: .68rem; font-weight: bold;
+  border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-right: 6px;
+  opacity: .9;
+}
 .court-log .will { background: rgba(232,220,192,.08); border-left: 3px solid var(--amber); padding: 4px 8px; margin: 4px 0; }
 .recap-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 @media (max-width: 860px) { .recap-cols { grid-template-columns: 1fr; } }
