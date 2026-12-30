@@ -1566,27 +1566,33 @@ function benchPlanksSVG(lay, seats) {
   });
   return s;
 }
-/* Fix-list F6: joined bench rows, one continuous bench per row per side,
-   drawn OVER the seated voters (upper bodies stay above the bench top,
-   legs and feet hidden, vote chips above heads unobstructed). Mockup
-   form: long plank front, top rail, vertical grooves, faceless rosette
-   carvings, grounded baseboard. */
+/* Fix-list F6 + bench fix (2026-12-30): joined bench rows, one continuous
+   bench per row per side, at the mockup's proportions. Each front starts
+   at hip level (sprite legs + shoes hidden, head and full torso above it)
+   and ends just above the NEXT row's vote chips; only the lowest row runs
+   to the floor baseboard. Upper rows no longer wall over the rows in
+   front, so every row reads seated and every chip renders whole. */
 function benchFrontOverlaySVG(lay, seats) {
   var s = '';
   lay.rows.forEach(function (ry, ri) {
     [[60, 370, 'L'], [630, 940, 'R']].forEach(function (blk) {
       var x0 = blk[0] - 7, w = blk[1] - blk[0] + 14;
-      var top = Math.round(ry * 4.6) + 8, h = 452 - top;
+      var feet = (ry + 5.2) * 4.6, spriteH = (seats.length ? seats[0].w : 5.6) * 12.5;
+      var legH = spriteH / 6 + 1, chipReserve = 22;
+      var btop = Math.round(feet - legH), bbottom;
+      if (ri < lay.rows.length - 1) {
+        var nFeet = (lay.rows[ri + 1] + 5.2) * 4.6;
+        bbottom = Math.round(nFeet - spriteH - chipReserve);
+      } else bbottom = 452;
+      var top = btop, h = bbottom - btop;
       var g = '<g data-row="' + ri + '" data-side="' + blk[2] + '">' +
         R(x0, top, w, h, '#4a2c16') + R(x0, top, w, 4, '#5a3a22');
       var gx;
-      for (gx = x0 + 18; gx < x0 + w - 10; gx += 30) g += R(gx, top + 8, 3, h - 20, '#3a2012');
-      if (h > 60) {
-        [0.3, 0.7].forEach(function (f) { g += rosetteSVG(Math.round(x0 + w * f), top + 26, 11); });
-      } else {
-        g += rosetteSVG(Math.round(x0 + w / 2), top + Math.round((h - 12) / 2), 7);
-      }
-      g += R(x0, 440, w, 12, '#2c1c10') + '</g>';
+      if (h >= 36) { for (gx = x0 + 18; gx < x0 + w - 10; gx += 30) g += R(gx, top + 8, 3, h - 20, '#3a2012'); }
+      g += rosetteSVG(Math.round(x0 + w / 2), top + Math.round(h / 2), 7);
+      if (ri < lay.rows.length - 1) g += R(x0, bbottom - 3, w, 3, '#2c1c10');
+      else g += R(x0, 440, w, 12, '#2c1c10');
+      g += '</g>';
       s += g;
     });
   });
