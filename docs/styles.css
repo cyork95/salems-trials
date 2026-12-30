@@ -1,5 +1,6 @@
 /* Salem's Trials — dark colonial courtroom. Own look: parchment, ink,
    charcoal-brown ground, candlelight amber, verdict red. Serif system stack. */
+html, body { background: #17100a; }
 .trials {
   --parchment: #E8DCC0;
   --parchment-dim: #CBB98F;
@@ -60,7 +61,18 @@
 .btn-ink:hover { background: rgba(224,164,55,.12); }
 .btn-verdict { background: var(--verdict); border-color: var(--verdict); color: #fff; }
 .btn-verdict:hover { filter: brightness(1.15); }
-.estimate { margin-top: 12px; color: var(--amber); font-style: italic; }
+.estimate-main {
+  margin-top: 12px; font-size: 1.15rem; color: var(--parchment);
+  font-style: normal; font-weight: bold;
+}
+.estimate-sub { margin-top: 4px; font-size: .8rem; color: var(--amber-dim); font-style: italic; }
+.last-record-view {
+  margin-top: 12px; max-height: 320px; overflow: auto; white-space: pre-wrap;
+  background: #0e0803; border: 1px solid var(--amber-dim); border-radius: 8px;
+  padding: 12px 14px; font-size: .8rem; line-height: 1.5; color: var(--parchment-dim);
+  font-family: inherit;
+}
+.btn-sm { padding: 6px 12px !important; font-size: .85rem !important; }
 .fineprint { font-size: .8rem; color: var(--amber-dim); }
 .fineprint code { color: var(--parchment-dim); }
 
