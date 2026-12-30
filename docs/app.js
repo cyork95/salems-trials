@@ -114,11 +114,95 @@ var COMPOSITIONS = {
        'Coven Leader', 'Hex Master', 'Necromancer', 'Potion Master', 'Medusa',
        'Serial Killer', 'Arsonist', 'Jester']
 };
-var SALEM_NAMES = ['Abigail', 'Goody', 'Mercy', 'Deliverance', 'Hopestill',
-  'Increase', 'Cotton', 'Parris', 'Tituba', 'Ann', 'Prudence', 'Thankful',
-  'Ezekiel', 'Obadiah', 'Temperance', 'Silas', 'Ruth', 'Amos', 'Charity',
-  'Nehemiah', 'Patience', 'Phineas', 'Remember', 'Submit', 'Waitstill',
-  'Experience', 'Mindwell', 'Fearnot', 'Desire', 'Preserved'];
+/* First-name pool (virtue + period names, 87). Surnames come from the AI
+   family (MODEL_BADGE): same family = same surname, they are cousins. */
+var FIRST_NAMES = ['Abigail', 'Bridget', 'Charity', 'Comfort', 'Constance',
+  'Deliverance', 'Desire', 'Dorothy', 'Eleanor', 'Faith', 'Fear-not',
+  'Felicity', 'Goody', 'Grace', 'Hannah', 'Hope', 'Humility', 'Jemima',
+  'Lament', 'Love', 'Martha', 'Mercy', 'Mindwell', 'Modesty', 'Obedience',
+  'Patience', 'Peace', 'Phoebe', 'Piety', 'Prudence', 'Rachel', 'Rebecca',
+  'Reliance', 'Remember', 'Resolve', 'Ruth', 'Silence', 'Susannah',
+  'Tabitha', 'Temperance', 'Thankful', 'Verity', 'Waitstill', 'Wrestling',
+  'Aaron', 'Amos', 'Barnabas', 'Caleb', 'Cotton', 'Ebenezer', 'Eleazar',
+  'Enoch', 'Ephraim', 'Ezekiel', 'Ezra', 'Gideon', 'Ichabod', 'Isaac',
+  'Jacob', 'Jeremiah', 'John', 'Jonathan', 'Joseph', 'Joshua', 'Josiah',
+  'Matthew', 'Micah', 'Nathaniel', 'Nehemiah', 'Noah', 'Obadiah',
+  'Phineas', 'Samuel', 'Seth', 'Silas', 'Stephen', 'Thomas', 'Tobias',
+  'William', 'Zachariah', 'Ann', 'Experience', 'Hopestill', 'Increase',
+  'Parris', 'Submit', 'Tituba'];
+/* Coat colour = AI family. The five named houses are the approved v6
+   colours; the rest are muted period fallbacks for families outside the
+   usual casts (and Script for keyless stand-ins). Shade varies per seat. */
+var FAMILY_COAT = {
+  anthropic: '#B0622F', openai: '#2F7A6A', deepseek: '#4A6A9C',
+  qwen: '#7A4A8C', mistralai: '#C49A3C', google: '#6E8A5A',
+  'x-ai': '#4A4A55', meta: '#7A5230', scripted: '#6E6A5E'
+};
+var COAT_SHADES = [1, 0.84, 1.16, 0.72, 1.28, 0.92];
+function shade(hex, f) {
+  var n = parseInt(hex.slice(1), 16);
+  function ch(k) {
+    var v = Math.round(((n >> k) & 255) * f);
+    return ('0' + Math.min(255, Math.max(0, v)).toString(16)).slice(-2);
+  }
+  return '#' + ch(16) + ch(8) + ch(0);
+}
+function coatOf(model, seat) {
+  var fam = modelFamily(model || '');
+  var base = FAMILY_COAT[fam] || FAMILY_COAT.scripted;
+  return shade(base, COAT_SHADES[seat % COAT_SHADES.length]);
+}
+/* The personality deck: 30 cards, dealt one per seat at game start,
+   independent of role and model, no duplicates within a game (Bedlam's
+   30 seats = the full deck). Prompt-level ONLY: the directive line is
+   injected into every prompt a seat makes, and never touches engine
+   mechanics, probabilities, or protections.
+   a = accessory rendered on the sprite (over the coat, which never
+   changes); three cards wear none and force a plain-hat posture variant
+   (fv: body-variant index 3 = cap, 2 = hood, 1 = tricorn). */
+var PERSONALITY_DECK = [
+  { n: 'The Slacker', d: 'Takes no notes, unbothered by everything, votes with the room.', a: 'none', fv: 3 },
+  { n: 'The Charmer', d: 'Warm, funny, generous with praise; everyone likes them.', a: 'bribbon' },
+  { n: 'The Zealot', d: 'Absolutely certain; moralises; never backs down.', a: 'beads' },
+  { n: 'The Grudge-Holder', d: 'Never forgets a slight; settles scores with votes.', a: 'dscarf' },
+  { n: 'The Nervous Liar', d: 'Fidgets and over-explains everything, guilty or not.', a: 'sweat' },
+  { n: 'The Note-Taker', d: 'Records everything; quotes the record back.', a: 'quill' },
+  { n: 'The Showboat', d: 'Performs every speech for the gallery.', a: 'tallhat' },
+  { n: 'The Quiet One', d: 'Speaks rarely; every word weighed.', a: 'none', fv: 2 },
+  { n: 'The Scholar', d: 'Precise; cites precedent and procedure.', a: 'spectacles' },
+  { n: 'The Gossip', d: "Knows everyone's business and shares it freely.", a: 'feather' },
+  { n: 'The Paranoid', d: 'Sees plots and signals everywhere.', a: 'none', fv: 1 },
+  { n: 'The Optimist', d: 'Trusts everyone; expects the best of the town.', a: 'flower' },
+  { n: 'The Cynic', d: 'Trusts no one; expects the worst of everyone.', a: 'monocle' },
+  { n: 'The Peacemaker', d: 'Defuses fights; mediates between accusers.', a: 'wribbon' },
+  { n: 'The Accuser', d: 'Points first and asks questions later.', a: 'rribbon' },
+  { n: 'The Fence-Sitter', d: 'Hates committing; decides last, reluctantly.', a: 'gscarf' },
+  { n: 'The Old Soul', d: 'Speaks of the old days; judges by old standards.', a: 'gbeard' },
+  { n: 'The Young Fool', d: 'Bold, hasty, certain beyond their years.', a: 'sfeather' },
+  { n: 'The Mourner', d: 'Recently bereaved; solemn; speaks of the dead.', a: 'armband' },
+  { n: 'The Braggart', d: 'Every success is theirs; every plan was their idea.', a: 'medal' },
+  { n: 'The Confessor', d: 'Admits everything; overshares; hides nothing.', a: 'collar' },
+  { n: 'The Sceptic', d: 'Demands proof for every claim, twice.', a: 'pipe' },
+  { n: 'The Loyalist', d: 'Defends their own to the end, right or wrong.', a: 'sash' },
+  { n: 'The Opportunist', d: 'Sides with whoever is winning.', a: 'purse' },
+  { n: 'The Sleepwalker', d: 'Half-awake and dreamy; misses obvious things.', a: 'nightcap' },
+  { n: 'The Preacher', d: 'Every speech is a sermon; quotes scripture.', a: 'book' },
+  { n: 'The Gallows Joker', d: 'Jokes at the rope; nothing is too dark.', a: 'grin' },
+  { n: 'The Perfectionist', d: 'Pedantic; corrects details; hates sloppiness.', a: 'pendant' },
+  { n: 'The Superstitious', d: 'Reads omens in everything; trusts their charm.', a: 'brooch' },
+  { n: 'The Stoic', d: 'Unshakeable; flat, dry, unmoved by panic.', a: 'widebrim' }
+];
+function personalityLine(p) {
+  return 'Thou art ' + p.personality.n + ' — ' + p.personality.d;
+}
+/* Deal one personality per seat from a freshly shuffled deck on a
+   SEPARATE rand stream, so the main stream's role/name/model draws (and
+   hence the same-seed table) are untouched. */
+function dealPersonalities(gs, seed) {
+  var prand = RNG(((seed * 2654435761) >>> 0) || 7);
+  var deck = shuffle(PERSONALITY_DECK.slice(), prand);
+  gs.players.forEach(function (p, i) { p.personality = deck[i % deck.length]; });
+}
 var MODEL_BADGE = {
   anthropic: 'Claude', openai: 'GPT', google: 'Gemini', qwen: 'Qwen',
   deepseek: 'DeepSeek', mistralai: 'Mistral', 'x-ai': 'Grok', meta: 'Llama'
@@ -138,12 +222,16 @@ function newGame(size, castIds, seed) {
   var rand = RNG(seed);
   var comp = COMPOSITIONS[size].slice();
   shuffle(comp, rand);
-  var names = shuffle(SALEM_NAMES.slice(), rand);
+  var firsts = shuffle(FIRST_NAMES.slice(), rand);
   var players = comp.map(function (role, i) {
+    var model = castIds[i % castIds.length];
+    var first = firsts[i % firsts.length] +
+      (i >= firsts.length ? ' ' + (Math.floor(i / firsts.length) + 1) : '');
     return {
-      seat: i, name: names[i % names.length] + (i >= names.length ? ' ' + (Math.floor(i / names.length) + 1) : ''),
+      seat: i, first: first, surname: modelBadge(model), name: first + ' ' + modelBadge(model),
       role: role, faction: FACTION_OF[role],
-      model: castIds[i % castIds.length],
+      model: model, coat: coatOf(model, i), variant: i % 6, vote: null,
+      personality: null,
       alive: true, will: '', deathNote: '',
       jailed: false, healed: false, guardedBy: -1, blocked: false,
       framed: false, doused: false, hexed: false, vests: role === 'Survivor' ? 3 : 0,
@@ -160,7 +248,7 @@ function newGame(size, castIds, seed) {
       p.execTarget = towns.length ? towns[Math.floor(rand() * towns.length)].seat : null;
     }
   });
-  return {
+  var gs = {
     size: size, seed: seed, rand: rand, players: players,
     day: 0, phase: 'night', over: false, winner: null,
     log: [], summary: '', mafiaChat: [], covenChat: [], deadChat: [],
@@ -168,6 +256,8 @@ function newGame(size, castIds, seed) {
     cost: 0, calls: 0, turningPoint: '', maxCycles: 12,
     jesterWin: null, execWin: null, history: []
   };
+  dealPersonalities(gs, seed);
+  return gs;
 }
 function living(gs) { return gs.players.filter(function (p) { return p.alive; }); }
 function seatName(gs, seat) { return gs.players[seat].name; }
@@ -302,6 +392,7 @@ function baseDossier(gs, p) {
   return 'Thou art ' + p.name + ', secretly a ' + p.role + ' (' + p.faction + ') in ' +
     "Salem's Trials, a social-deduction game. Day 'tis spoken in period voice with " +
     'dry gallows humour. ' +
+    (p.personality ? personalityLine(p) + ' Stay in this humour in every answer. ' : '') +
     (mates.length ? 'Thy secret fellows: ' + mates.join(', ') + '. ' : '') +
     'Recent events:\n' + (ctx || '(nothing yet)') +
     '\nThy will so far: ' + (p.will || '(blank)') +
@@ -601,25 +692,119 @@ function updateSummary(gs, line) {
   gs.summary = 'Day ' + gs.day + ', ' + living(gs).length + ' alive. Lately: ' + recent;
 }
 
-/* ---------------- rendering: ink sprites, scenes, roster, log ---------------- */
-var COAT_COLORS = ['#5a3b5c', '#2f4f4f', '#6b4226', '#3b5a2b', '#4a2f2f',
-  '#2b3a5c', '#5c5c2b', '#54294f', '#2f5249', '#633517'];
-var FACE_BY_FAMILY = {
-  anthropic: { skin: '#e8c39e', feat: 'calm eyes, high brow', glyph: 'C' },
-  openai: { skin: '#d9a066', feat: 'round spectacles', glyph: 'G' },
-  google: { skin: '#c98d5e', feat: 'starry brow', glyph: 'Ge' },
-  qwen: { skin: '#e6b88a', feat: 'ink-brush brows', glyph: 'Q' },
-  deepseek: { skin: '#dba57c', feat: 'deep-sea gaze', glyph: 'D' },
-  mistralai: { skin: '#e3b78f', feat: 'windswept scarf', glyph: 'M' },
-  scripted: { skin: '#cbb98f', feat: 'a knowing smirk', glyph: 'S' }
-};
-function faceOf(model) {
-  var f = modelFamily(model || '');
-  return FACE_BY_FAMILY[f] || FACE_BY_FAMILY.scripted;
+/* ---------------- rendering: v6 pixel-art staging ---------------- */
+/* Pixel people on a 24x30 grid, drawn as inline SVG rects: pure data, no
+   external assets, identical from file:// and GitHub Pages. */
+function R(x, y, w, h, fill, extra) {
+  return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h +
+    '" fill="' + fill + '"' + (extra || '') + '/>';
 }
-function spriteSVG(p, asleep, ghost) {
-  var coat = COAT_COLORS[p.seat % COAT_COLORS.length];
-  var face = faceOf(p.model);
+function C(x, y, r, fill, extra) {
+  return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + fill + '"' +
+    (extra || '') + '/>';
+}
+var SKIN_OF = {
+  anthropic: '#e8c39e', openai: '#d9a066', google: '#c98d5e', qwen: '#e6b88a',
+  deepseek: '#dba57c', mistralai: '#e3b78f', 'x-ai': '#caa87e', meta: '#d9a066',
+  scripted: '#cbb98f'
+};
+function skinOf(model) { return SKIN_OF[modelFamily(model || '')] || SKIN_OF.scripted; }
+/* Body variants: 0 bonnet, 1 tricorn, 2 hood, 3 cap, 4 bearded elder,
+   5 barehead, 6 powdered wig (Magistrate only). */
+function hatSVG(v, coat, coatD, skin) {
+  var hair = '#4a2f1c', grey = '#cfcfcf', dark = '#2e2118';
+  if (v === 0) return R(6, 4, 12, 2, '#d9cba8') + R(8, 1, 8, 3, '#e6d9bc') +
+    R(8, 11, 1, 2, '#d9cba8') + R(15, 11, 1, 2, '#d9cba8');
+  if (v === 1) return R(3, 3, 18, 2, dark) + R(3, 4, 18, 1, '#6b5a3a') +
+    R(9, 0, 6, 3, '#3a2c1e');
+  if (v === 2) return R(7, 3, 10, 9, coatD) + R(9, 5, 6, 5, skin);
+  if (v === 3) return R(8, 3, 8, 2, '#4a4a52') + R(13, 4, 5, 1, '#33333a');
+  if (v === 4) return R(8, 4, 8, 1, grey) + R(9, 10, 6, 5, '#d8d8d8');
+  if (v === 6) return R(7, 2, 10, 4, '#f0ede4') + R(6, 6, 2, 5, '#e6e1d2') +
+    R(16, 6, 2, 5, '#e6e1d2') + R(9, 5, 6, 4, skin);
+  return R(9, 4, 6, 2, hair) + R(8, 5, 1, 4, hair) + R(15, 5, 1, 4, hair);
+}
+/* One accessory per personality card, worn over the (unchanged) coat.
+   'none' draws nothing; 'nightcap' and 'tallhat' replace the hat. */
+function ribbon(col) {
+  return R(8, 12, 3, 2, col) + R(13, 12, 3, 2, col) + R(11, 12, 2, 2, shade(col, 0.8)) +
+    R(9, 14, 1, 3, col) + R(14, 14, 1, 3, col);
+}
+function accessorySVG(a, coat, skin, model) {
+  if (a === 'none') return '';
+  var dark = '#2e2118';
+  if (a === 'book') return R(4, 15, 4, 5, '#6b3a22') + R(4, 15, 4, 1, '#e8dcc0');
+  if (a === 'feather') return R(17, 0, 1, 4, '#8a7a5a') + R(16, 0, 3, 2, '#c94a4a');
+  if (a === 'sfeather') return R(17, 1, 1, 3, '#8a7a5a') + R(16, 1, 3, 2, '#e0a437');
+  if (a === 'flower') return R(15, 14, 1, 3, '#4a6a3a') + R(14, 12, 3, 2, '#c96a8a') +
+    R(15, 12, 1, 1, '#e0a437');
+  if (a === 'spectacles') return R(9, 6, 3, 2, 'none', ' stroke="#3a2a1a" stroke-width="0.6"') +
+    R(13, 6, 3, 2, 'none', ' stroke="#3a2a1a" stroke-width="0.6"') + R(12, 6, 1, 1, '#3a2a1a');
+  if (a === 'monocle') return C(14, 7, 1.6, 'none', ' stroke="#3a2a1a" stroke-width="0.6"') +
+    R(15, 8, 1, 4, '#3a2a1a');
+  if (a === 'collar') return R(10, 11, 4, 2, '#f0ede4');
+  if (a === 'dscarf') return R(8, 11, 8, 2, '#3a3a44') + R(14, 13, 2, 4, '#3a3a44');
+  if (a === 'gscarf') return R(8, 11, 8, 2, '#8a8a8a') + R(10, 13, 2, 3, '#8a8a8a');
+  if (a === 'sweat') return C(17, 7, 1.4, '#9fd4e8');
+  if (a === 'brooch') return C(12, 15, 1.2, '#e0a437') + R(11, 13, 2, 1, '#8a6a2a');
+  if (a === 'pendant') return R(10, 12, 4, 1, '#8a6a2a') + C(12, 15, 1, '#e0a437');
+  if (a === 'widebrim') return R(3, 4, 18, 1.6, dark);
+  if (a === 'bribbon') return ribbon('#e0a437');
+  if (a === 'rribbon') return ribbon('#a31621');
+  if (a === 'wribbon') return ribbon('#f0ede4');
+  if (a === 'pipe') return R(14, 9, 3, 1, '#5a3a22') + R(16, 8, 2, 2, '#4a2c1a');
+  if (a === 'gbeard') return R(9, 10, 6, 4, '#bdbdbd');
+  if (a === 'armband') return R(5, 15, 2, 3, '#1a1a1a');
+  if (a === 'medal') return R(11, 13, 2, 2, '#a31621') + C(12, 16, 1.5, '#e0a437');
+  if (a === 'beads') return C(10, 15, 0.9, '#5a3a6a') + C(12, 16, 0.9, '#5a3a6a') + C(14, 15, 0.9, '#5a3a6a');
+  if (a === 'sash') {
+    var fb = FAMILY_COAT[modelFamily(model || '')] || FAMILY_COAT.scripted;
+    return R(8, 12, 2, 2, fb) + R(10, 14, 2, 2, fb) + R(12, 16, 2, 2, fb) + R(14, 18, 2, 2, fb);
+  }
+  if (a === 'purse') return R(15, 18, 3, 3, '#7a5a2e') + R(15, 17, 3, 1, '#4a3820');
+  if (a === 'grin') return R(10, 9, 3, 1, '#3a2018') + R(12, 8, 2, 1, '#3a2018');
+  if (a === 'quill') return R(17, 6, 1, 5, '#f0ede4') + R(17, 4, 2, 2, '#e2e2e2');
+  if (a === 'nightcap') return R(10, 0, 5, 2, '#b9b0a0') + R(13, 0, 4, 3, '#a89f8e') +
+    R(8, 2, 8, 1.4, '#8f8674');
+  if (a === 'tallhat') return R(9, 0, 6, 4, '#1a1a1a') + R(9, 1, 6, 1, '#f0ede4') +
+    R(9, 3, 6, 1, '#f0ede4') + R(6, 4, 12, 1.4, '#1a1a1a');
+  return '';
+}
+function spriteSVG(p, ghost, forceVariant) {
+  var skin = ghost ? '#e6eef2' : skinOf(p.model);
+  var coat = ghost ? '#a9b6bd' : p.coat;
+  var coatD = ghost ? '#8a979e' : shade(p.coat, 0.72);
+  var dark = ghost ? '#7a868d' : '#2a2018';
+  var v = forceVariant != null ? forceVariant :
+    (p.personality && p.personality.fv != null ? p.personality.fv : (p.variant % 6));
+  var a = p.personality ? p.personality.a : 'none';
+  var s = '';
+  s += R(9, 25, 2, 5, dark) + R(13, 25, 2, 5, dark);
+  s += R(5, 13, 2, 8, coat) + R(17, 13, 2, 8, coat);
+  s += R(7, 12, 10, 13, coat) + R(14, 12, 3, 13, coatD);
+  s += R(7, 18, 10, 1, ghost ? '#8a979e' : '#3a2a1a');
+  s += R(9, 5, 6, 6, skin);
+  s += R(10, 7, 1, 1, '#241a10') + R(13, 7, 1, 1, '#241a10');
+  if (v !== 4 && a !== 'gbeard') s += R(11, 9, 2, 1, ghost ? '#9fb2b9' : '#7a4a3a');
+  if (a !== 'nightcap' && a !== 'tallhat') s += hatSVG(v, coat, coatD, skin);
+  else s += accessorySVG(a, coat, skin, p.model);
+  if (a !== 'nightcap' && a !== 'tallhat') s += accessorySVG(a, coat, skin, p.model);
+  if (ghost) s += R(0, 0, 24, 30, '#dfe9ee', ' opacity="0.45"');
+  return '<svg class="person" viewBox="0 0 24 30" shape-rendering="crispEdges" role="img" aria-label="' +
+    esc(p.name) + '">' + s + '</svg>';
+}
+function stoneSVG() {
+  return '<svg class="stone" viewBox="0 0 24 30" shape-rendering="crispEdges" role="img" aria-label="tombstone">' +
+    R(7, 10, 10, 14, '#8a8a8a') + R(7, 10, 10, 3, '#9c9c9c') + R(4, 24, 16, 3, '#6a6a6a') +
+    '<text x="12" y="20" text-anchor="middle" font-size="5" font-family="Georgia,serif" fill="#3a3a3a">RIP</text></svg>';
+}
+/* OLD-STYLE GLOBALS BELOW — replaced by the v6 staging (kept for reference, unused) */
+var COAT_COLORS_OLD = ['#5a3b5c', '#2f4f4f'];
+/* (old FACE_BY_FAMILY/faceOf removed: replaced by SKIN_OF/skinOf above) */
+/* DISABLED old skeletal renderer (provenance only, never called).
+function spriteSVG_OLD(p, asleep, ghost) {
+  var coat = COAT_COLORS_OLD[p.seat % COAT_COLORS_OLD.length];
+  var face = { skin: '#cbb98f', glyph: 'S' };
   var eye = asleep ? 'M32 46 h8 M52 46 h8' : 'o';
   var eyes = asleep
     ? '<path d="M32 46 h8 M52 46 h8" stroke="#3a2a1a" stroke-width="2"/>'
@@ -636,8 +821,9 @@ function spriteSVG(p, asleep, ghost) {
       '<path d="M34 30 Q46 22 58 30 L58 26 Q46 18 34 26 Z" fill="#241a10"/>';
   return '<svg viewBox="0 0 92 104" role="img" aria-label="' + p.name + '">' + body + eyes +
     '<text x="46" y="80" text-anchor="middle" font-size="13" font-family="Georgia,serif" fill="#1d150c">' +
-    face.glyph + '</text></svg>';
+    p.name + '"></svg>';
 }
+END DISABLED */
 function esc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -655,27 +841,363 @@ function say(html, cls) {
     G.record.push({ kind: kind, text: div.textContent.replace(/\s+/g, ' ').trim() });
   }
 }
-function paintScene(mode, caption, highlightSeat, accusedSeat) {
-  var scene = document.getElementById('scene');
-  scene.className = 'scene ' + (mode === 'night' ? 'scene-night' : mode === 'court' ? 'scene-court' : 'scene-day');
-  var html = '<div class="scene-caption">' + esc(caption) + '</div>';
-  G.players.forEach(function (p) {
-    var cls = 'seat' + (p.alive ? '' : ' dead') +
-      (p.seat === highlightSeat ? ' speaking' : '') +
-      (p.seat === accusedSeat ? ' accused' : '');
-    var inner = p.alive
-      ? spriteSVG(p, mode === 'night' && !isAwakeAtNight(p), false)
-      : spriteSVG(p, false, true);
-    html += '<div class="' + cls + '">' + inner +
-      '<div class="who">' + esc(p.name) + (p.alive ? '' : ' <span class="ghost">(ghost)</span>') + '</div>' +
-      '<div class="badge">' + esc(modelBadge(p.model)) + '</div></div>';
-  });
-  scene.innerHTML = html;
+/* ---------------- v6 seats, bubble, ghost sidebar ---------------- */
+function nameChip(p) {
+  return '<div class="who">' + esc(p.first) + '</div><div class="badge">' + esc(modelBadge(p.model)) + '</div>';
 }
-function isAwakeAtNight(p) {
-  // god-view shows who is secretly awake: killers & investigators & mafia/coven
-  return p.faction === 'mafia' || p.faction === 'coven' ||
-    /Jailor|Doctor|Sheriff|Investigator|Escort|Vigilante|Consigliere|Serial Killer|Arsonist|Lookout|Bodyguard/.test(p.role);
+function daySeatHTML(p, pos, speaking) {
+  var cls = 'seat' + (p.alive ? '' : ' dead') + (speaking ? ' speaking' : '') + (pos.behind ? ' behind' : '');
+  var inner = p.alive ? spriteSVG(p, false) + nameChip(p)
+    : '<div class="ghost">' + spriteSVG(p, true) + '</div>' + stoneSVG() + nameChip(p);
+  return '<div class="' + cls + '" data-seat="' + p.seat + '" style="left:' + pos.x.toFixed(1) +
+    '%;top:' + pos.y.toFixed(1) + '%;width:' + pos.w + '%">' + inner + '</div>';
+}
+function voterSeatHTML(v, x, y, w, speaking) {
+  var vc = v.vote === 'guilty' ? 'yea' : v.vote === 'innocent' ? 'nay' : 'wait';
+  var vl = v.vote === 'guilty' ? 'YEA' : v.vote === 'innocent' ? 'NAY' : '…';
+  return '<div class="seat voter' + (speaking ? ' speaking' : '') + '" data-seat="' + v.seat +
+    '" style="left:' + x.toFixed(1) + '%;top:' + y.toFixed(1) + '%;width:' + w + '%">' +
+    '<div class="vchip ' + vc + '">' + vl + '</div>' + spriteSVG(v, false) + '</div>';
+}
+function ghostBarHTML() {
+  return '<aside class="ghostbar" aria-label="Graveyard talk"><h4>Graveyard talk</h4><div class="glines">' +
+    G.deadChat.map(function (g) {
+      return '<div class="gline"><b>' + esc(g.name) + ':</b> ' + esc(g.text) + '</div>';
+    }).join('') + '</div></aside>';
+}
+/* The speech bubble sits beside the current speaker with a short tail;
+   never a fixed box with a long roaming arrow. */
+function bubbleHTML(sp, text) {
+  var left = sp.x < 50 ? sp.x + 6 : sp.x - 42;
+  left = Math.max(1, Math.min(63, left));
+  var above = sp.y >= 50;
+  var top = above ? sp.y - 34 : sp.y + 3;
+  top = Math.max(1, Math.min(60, top));
+  var tx = Math.max(6, Math.min(88, sp.x - left));
+  var tailCls = above ? ' tail-b' : ' tail-t';
+  return '<div class="bubble' + tailCls + '" style="left:' + left.toFixed(1) + '%;top:' + top.toFixed(1) + '%">' +
+    '<div class="btail" style="left:' + tx.toFixed(1) + '%"></div>' +
+    '<div class="btext">' + esc(text) + '</div></div>';
+}
+function paintSceneV6(mode, caption, highlightSeat, accusedSeat, bubbleText) {
+  var scene = document.getElementById('scene');
+  var bedlam = G.size >= 30 ? ' bedlam' : '';
+  var stage = '', seats = '', over = '', bubble = '';
+  if (mode === 'night') {
+    scene.className = 'scene scene-night' + bedlam;
+    stage = sceneryNight(G.day);
+  } else if (mode === 'court') {
+    scene.className = 'scene scene-court' + bedlam;
+    var acc = G.players[accusedSeat];
+    var voters = living(G).filter(function (p) { return p.seat !== accusedSeat; });
+    var lay = courtLayout(voters, G.size);
+    stage = sceneryCourt(acc ? acc.name : 'no one', lay);
+    var mag = G.players.filter(function (p) { return p.alive && p.revealed && p.role === 'Mayor'; })[0];
+    if (mag) {
+      seats += '<div class="seat mag behind' + (mag.seat === highlightSeat ? ' speaking' : '') + '" data-seat="' +
+        mag.seat + '" style="left:50%;top:42%;width:6.5%">' + spriteSVG(mag, false, 6) +
+        '<div class="who">Magistrate — Mayor ' + esc(mag.first) + ' · ' + esc(modelBadge(mag.model)) + '</div></div>';
+    }
+    lay.left.concat(lay.right).forEach(function (s) {
+      seats += voterSeatHTML(s.p, s.x, s.y, s.w, s.p.seat === highlightSeat);
+    });
+    if (acc) {
+      seats += '<div class="seat accused' + (acc.seat === highlightSeat ? ' speaking' : '') + '" data-seat="' +
+        acc.seat + '" style="left:50%;top:88%;width:7%">' + spriteSVG(acc, false) + nameChip(acc) + '</div>';
+      over = '<div class="bars-overlay">' + barsOverlaySVG() + '</div>';
+    }
+    if (bubbleText != null && acc) {
+      bubble = '<div class="bubble tail-br" style="left:3%;top:13%;width:30%">' +
+        '<div class="btext">' + esc(bubbleText) + '</div></div>';
+    }
+  } else {
+    scene.className = 'scene scene-day' + bedlam;
+    stage = sceneryDay();
+    G.players.forEach(function (p) {
+      seats += daySeatHTML(p, dayPosFor(p.seat, G.size), p.seat === highlightSeat);
+    });
+    if (bubbleText != null && highlightSeat != null && highlightSeat >= 0) {
+      bubble = bubbleHTML(dayPosFor(highlightSeat, G.size), bubbleText);
+    }
+  }
+  scene.innerHTML = '<div class="scene-caption">' + esc(caption) + '</div>' +
+    '<div class="stage-flex"><div class="stage-wrap">' + stage + seats + over + bubble +
+    '</div>' + ghostBarHTML() + '</div>';
+}
+function paintScene(mode, caption, highlightSeat, accusedSeat, bubbleText) {
+  return paintSceneV6(mode, caption, highlightSeat, accusedSeat, bubbleText);
+}
+function paintSceneOLD(mode, caption, highlightSeat, accusedSeat) {
+  return; /* retired skeletal staging; v6 paints via paintSceneV6. */
+  /* retired body removed; the function returns above. */
+}
+/* ---------------- v6 seat layouts (percent coords, stage is 1000x460) ---------------- */
+/* Equal-arc-length placement around an ellipse (percent coords on the
+   1000x460 stage; arc measured in stage units so spacing is even even
+   where the ellipse curves hardest). Angles in screen degrees (90 = bottom). */
+function arcPoints(cx, cy, rx, ry, a0, a1, n, closed) {
+  var S = 720, pts = [], i, a, rad, x, y, px = null, py = null, total = 0;
+  for (i = 0; i <= S; i++) {
+    a = a0 + (a1 - a0) * i / S; rad = a * Math.PI / 180;
+    x = (cx + rx * Math.cos(rad)) * 10; y = (cy + ry * Math.sin(rad)) * 4.6;
+    if (px !== null) total += Math.sqrt((x - px) * (x - px) + (y - py) * (y - py));
+    pts.push({ x: x, y: y, len: total }); px = x; py = y;
+  }
+  var out = [], k = 0;
+  for (i = 0; i < n; i++) {
+    var target = closed ? total * i / n : total * (n === 1 ? 0.5 : i / (n - 1));
+    while (k < S && pts[k + 1].len < target) k++;
+    out.push({ x: pts[k].x / 10, y: pts[k].y / 4.6, w: 0, behind: false });
+  }
+  return out;
+}
+function ringLayout(n, cx, cy, rx, ry, gapDeg, w) {
+  var out = arcPoints(cx, cy, rx, ry, 90 + gapDeg, 450 - gapDeg, n, false);
+  var best = 0;
+  out.forEach(function (p, i) { p.w = w; if (p.y < out[best].y) best = i; });
+  out[best].behind = true;
+  return out;
+}
+function fullRing(n, cx, cy, rx, ry, w) {
+  var out = arcPoints(cx, cy, rx, ry, -90, 270, n, true);
+  out.forEach(function (p) { p.w = w; });
+  return out;
+}
+/* Day: a wide ring around the pit, front-centre left empty; the topmost
+   seat sits behind the fire with its label above its head. Bedlam 30:
+   an inner ring of 12 plus an outer ring of 18, both with smaller sprites. */
+function dayLayout(n) {
+  if (n >= 30) {
+    return { rings: true, inner: fullRing(12, 50, 80, 14, 12, 4.0), outer: ringLayout(18, 50, 78, 44, 20, 24, 6.8) };
+  }
+  var w = n <= 7 ? 8.2 : n <= 9 ? 7.6 : n <= 11 ? 6.8 : 5.6;
+  return { rings: false, single: ringLayout(n, 50, 78, 30, 18, 30, w) };
+}
+function dayPosFor(seat, n) {
+  var lay = dayLayout(n);
+  if (!lay.rings) return lay.single[seat];
+  return seat < 12 ? lay.inner[seat] : lay.outer[seat - 12];
+}
+/* Court: accused in the cell; voters on benches, alternating left/right
+   blocks, two rows per side (three for 15-seat and Bedlam games). */
+function courtLayout(voters, size) {
+  var left = [], right = [];
+  voters.forEach(function (v, k) { ((k % 2 === 0) ? left : right).push(v); });
+  var rows = size >= 15 ? [54, 72, 90] : [60, 84];
+  var w = size >= 30 ? 4.2 : size >= 15 ? 4.6 : size <= 9 ? 6.5 : 5.6;
+  function place(list, x0, x1) {
+    var perRow = Math.ceil(list.length / rows.length), out = [];
+    list.forEach(function (v, k) {
+      var row = Math.floor(k / perRow), col = k % perRow;
+      var inRow = Math.min(perRow, list.length - row * perRow);
+      var x = inRow === 1 ? (x0 + x1) / 2 : x0 + (x1 - x0) * (col / Math.max(1, inRow - 1));
+      out.push({ p: v, x: x, y: rows[row] + 3.5, w: w });
+    });
+    return out;
+  }
+  return { left: place(left, 7, 39), right: place(right, 61, 93), rows: rows };
+}
+/* ---------------- v6 scenery (inline SVG, no external assets) ---------------- */
+function svgWrap(inner, label) {
+  return '<svg class="stage-svg" viewBox="0 0 1000 460" preserveAspectRatio="xMidYMid meet" role="img" aria-label="' +
+    esc(label) + '">' + inner + '</svg>';
+}
+function cobbles(y0, y1, c1, c2) {
+  var s = '', x, y, row = 0;
+  for (y = y0; y < y1; y += 16) {
+    var off = (row % 2) * 12, fill = (row % 2) ? c1 : c2;
+    for (x = 6 + off; x < 1000; x += 24) {
+      s += '<ellipse cx="' + x + '" cy="' + y + '" rx="10" ry="4.5" fill="' + fill + '"/>';
+    }
+    row++;
+  }
+  return s;
+}
+function treeSVG(x, y, s, dark) {
+  var leaf = dark ? '#2e4a2a' : '#4a6a3a', leaf2 = dark ? '#243a22' : '#3a5a30';
+  return R(x - 3 * s, y - 14 * s, 6 * s, 14 * s, '#4a3420') +
+    C(x, y - 18 * s, 9 * s, leaf) + C(x - 6 * s, y - 13 * s, 6 * s, leaf2) +
+    C(x + 6 * s, y - 13 * s, 6 * s, leaf2);
+}
+function fenceSVG(gateOpen) {
+  var s = '', x, i;
+  for (x = 0; x < 1000; x += 40) {
+    if (x > 90 && x < 190) continue;
+    s += R(x, 292, 4, 34, '#5a4028');
+  }
+  s += R(0, 296, 1000, 4, '#4c3620') + R(0, 312, 1000, 4, '#4c3620');
+  if (gateOpen) {
+    s += '<polygon points="110,292 118,326 150,322 142,290" fill="#3a3a3a"/>' +
+      R(100, 292, 4, 34, '#2c2c2c');
+    for (i = 0; i < 4; i++) s += R(122 + i * 7, 294, 2, 28, '#4a4a4a');
+  } else {
+    s += R(104, 292, 4, 34, '#2c2c2c') + R(172, 292, 4, 34, '#2c2c2c');
+    for (i = 0; i < 8; i++) s += R(110 + i * 8, 294, 3, 30, '#3f3f3f');
+    s += R(104, 308, 72, 3, '#222222');
+  }
+  return s;
+}
+function hallSVG(night, n) {
+  var win = night ? '#ffd977' : '#9fb6c4';
+  var s = R(360, 120, 280, 180, '#d8c096') + R(360, 120, 280, 8, '#b89a6a');
+  var x;
+  for (x = 372; x < 640; x += 40) s += R(x, 128, 3, 172, '#b89a6a');
+  s += '<polygon points="340,120 660,120 500,58" fill="#6b4a2e"/>';
+  s += R(484, 30, 32, 32, '#e8dcc0') + '<polygon points="478,30 522,30 500,10" fill="#6b4a2e"/>' +
+    R(498, 0, 4, 12, '#6b4a2e');
+  [[390, 160], [566, 160], [390, 230], [566, 230]].forEach(function (wpos) {
+    s += R(wpos[0], wpos[1], 44, 56, win, ' stroke="#4a3020" stroke-width="3"') +
+      R(wpos[0] + 21, wpos[1], 2, 56, '#4a3020') + R(wpos[0], wpos[1] + 27, 44, 2, '#4a3020');
+  });
+  s += R(480, 230, 40, 70, '#4a3020') + C(500, 200, 8, '#4a3020');
+  if (night) {
+    s += '<text x="500" y="112" text-anchor="middle" font-size="22" font-family="Georgia,serif" fill="#ffd977">NIGHT ' +
+      n + '</text>';
+  } else {
+    s += R(448, 200, 104, 24, '#4a3020') +
+      '<text x="500" y="217" text-anchor="middle" font-size="13" font-family="Georgia,serif" fill="#e0a437">TOWN HALL</text>';
+  }
+  return s;
+}
+function pitSVG(night) {
+  var s = '', i, a, rad, px, py;
+  for (i = 0; i < 10; i++) {
+    a = (i / 10) * 360; rad = a * Math.PI / 180;
+    px = 500 + 46 * Math.cos(rad); py = 388 + 16 * Math.sin(rad);
+    s += '<g transform="rotate(' + a + ' ' + px.toFixed(1) + ' ' + py.toFixed(1) + ')">' +
+      R((px - 8).toFixed(1), (py - 5).toFixed(1), 16, 10, i % 2 ? '#7a7a7a' : '#8a8a8a',
+        ' stroke="#555555" stroke-width="1"') + '</g>';
+  }
+  for (i = 0; i < 6; i++) {
+    a = (i / 6) * 360 + 30; rad = a * Math.PI / 180;
+    px = 500 + 26 * Math.cos(rad); py = 388 + 9 * Math.sin(rad);
+    s += '<g transform="rotate(' + a + ' ' + px.toFixed(1) + ' ' + py.toFixed(1) + ')">' +
+      R((px - 6).toFixed(1), (py - 4).toFixed(1), 12, 8, i % 2 ? '#6e6e6e' : '#7e7e7e',
+        ' stroke="#4c4c4c" stroke-width="1"') + '</g>';
+  }
+  s += '<g transform="rotate(18 500 384)">' + R(478, 380, 44, 8, '#5a3a22') + '</g>' +
+    '<g transform="rotate(-22 500 384)">' + R(478, 380, 44, 8, '#4c3020') + '</g>';
+  if (night) {
+    s += '<ellipse cx="500" cy="386" rx="26" ry="6" fill="#5a5a5a"/>';
+    [[488, 384], [496, 382], [504, 384], [512, 383], [500, 386]].forEach(function (e) {
+      s += C(e[0], e[1], 2, '#ff7a3c', ' class="ember"');
+    });
+    s += '<path d="M492 378 q4 -14 0 -26 M508 378 q-4 -14 0 -26" stroke="#9aa0a6" stroke-width="3" fill="none" opacity="0.5"/>';
+  } else {
+    s += '<polygon points="488,384 494,356 502,384" fill="#e0662a"/>' +
+      '<polygon points="493,384 497,364 502,384" fill="#f0a03c"/>' +
+      '<polygon points="496,384 498,372 501,384" fill="#f7d774"/>' +
+      '<ellipse cx="498" cy="348" rx="7" ry="10" fill="#b9b9b9" opacity="0.45"/>';
+  }
+  return s;
+}
+function sceneryDay() {
+  var s = '<defs><linearGradient id="daySky" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#E8D9AC"/><stop offset="1" stop-color="#C9B183"/></linearGradient></defs>';
+  s += R(0, 0, 1000, 292, 'url(#daySky)');
+  s += C(840, 70, 44, '#f7ecc8', ' opacity="0.35"') + C(840, 70, 30, '#f7ecc8');
+  s += '<ellipse cx="200" cy="70" rx="60" ry="16" fill="#f4ead0" opacity="0.8"/>' +
+    '<ellipse cx="700" cy="50" rx="70" ry="14" fill="#f4ead0" opacity="0.7"/>' +
+    '<ellipse cx="420" cy="95" rx="46" ry="12" fill="#f4ead0" opacity="0.6"/>';
+  var x;
+  for (x = 10; x < 1000; x += 46) {
+    var h = 34 + ((x * 7) % 22);
+    s += '<polygon points="' + x + ',300 ' + (x + 22) + ',300 ' + (x + 11) + ',' + (300 - h) + '" fill="#5a7048"/>';
+  }
+  s += hallSVG(false, 0);
+  s += R(0, 290, 1000, 170, '#9a8a6a');
+  s += cobbles(302, 452, '#8a7a5c', '#a8946f');
+  s += fenceSVG(true);
+  s += treeSVG(70, 300, 2.2, false) + treeSVG(935, 305, 2.6, false) + treeSVG(280, 308, 1.2, false);
+  s += pitSVG(false);
+  return svgWrap(s, 'The town green in full daylight: City Hall, iron gate, cobblestones, trees, stone fire pit');
+}
+function sceneryNight(n) {
+  var s = '<defs><linearGradient id="nightSky" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#0b1030"/><stop offset="1" stop-color="#241a3a"/></linearGradient></defs>';
+  s += R(0, 0, 1000, 292, 'url(#nightSky)');
+  var i;
+  for (i = 0; i < 46; i++) {
+    var sx = (i * 167 + 31) % 1000, sy = (i * 89 + 17) % 250;
+    s += C(sx, sy, i % 3 === 0 ? 1.6 : 1, '#e8ecf4',
+      ' opacity="' + (0.4 + ((i * 13) % 10) / 16).toFixed(2) + '"');
+  }
+  s += C(880, 60, 40, '#e8e4d0', ' opacity="0.25"') + C(880, 60, 24, '#f0ead0');
+  s += hallSVG(true, n);
+  s += R(0, 290, 1000, 170, '#33333f');
+  s += cobbles(302, 452, '#2c2c36', '#383842');
+  s += fenceSVG(false);
+  s += treeSVG(70, 300, 2.2, true) + treeSVG(935, 305, 2.6, true);
+  s += pitSVG(true);
+  return svgWrap(s, 'The town green at night: smoking ashes, embers, moon and lit hall windows');
+}
+function torchSVG(x) {
+  return C(x, 228, 26, '#f0a03c', ' opacity="0.18"') +
+    R(x - 3, 250, 6, 90, '#4a3020') +
+    '<polygon points="' + (x - 8) + ',252 ' + x + ',224 ' + (x + 8) + ',252" fill="#e0662a"/>' +
+    '<polygon points="' + (x - 4) + ',252 ' + x + ',236 ' + (x + 4) + ',252" fill="#f7d774"/>';
+}
+function scalesSVG() {
+  var s = R(497, 50, 6, 44, '#8a6a2a');
+  s += R(440, 56, 120, 5, '#8a6a2a') + C(500, 50, 5, '#c9a227');
+  [452, 548].forEach(function (px) {
+    s += R(px - 1, 61, 2, 22, '#8a6a2a') +
+      '<path d="M' + (px - 14) + ',83 L' + px + ',83 L' + px + ',61 M' + px + ',83 L' + (px + 14) +
+      ',83" stroke="#8a6a2a" stroke-width="2" fill="none"/>' +
+      '<ellipse cx="' + px + '" cy="86" rx="14" ry="4" fill="#c9a227"/>';
+  });
+  return s;
+}
+function benchSVG() {
+  var s = R(370, 192, 260, 10, '#5a3820');
+  s += R(380, 200, 240, 70, '#4a2c16');
+  s += R(380, 200, 240, 4, '#c9a227');
+  [420, 500, 580].forEach(function (mx) {
+    s += C(mx, 235, 14, '#6b4222', ' stroke="#c9a227" stroke-width="2"') + C(mx, 235, 5, '#8a5f30');
+  });
+  [460, 540].forEach(function (rx) {
+    s += C(rx, 235, 9, 'none', ' stroke="#c9a227" stroke-width="2"') + C(rx, 235, 3, '#c9a227');
+  });
+  s += '<path d="M390 258 q20 -10 40 0 M570 258 q20 -10 40 0" stroke="#c9a227" stroke-width="2" fill="none"/>';
+  return s;
+}
+function cellSVG() {
+  return R(430, 250, 140, 150, '#14100c') +
+    R(424, 244, 152, 10, '#7a828a') + R(424, 396, 152, 10, '#7a828a') +
+    R(424, 244, 10, 162, '#7a828a') + R(566, 244, 10, 162, '#7a828a');
+}
+/* Iron-gray bars drawn OVER the accused (accused is rendered first). */
+function barsOverlaySVG() {
+  var s = '';
+  for (var x = 4; x < 132; x += 20) s += R(x, 0, 7, 152, '#9aa0a8') + R(x, 0, 2, 152, '#c5ccd2');
+  return '<svg class="bars" viewBox="0 0 132 152" preserveAspectRatio="none" aria-hidden="true">' + s + '</svg>';
+}
+function benchPlanksSVG(lay) {
+  var s = '';
+  lay.rows.forEach(function (ry) {
+    var py = Math.round(ry * 4.6);
+    [[60, 400], [600, 940]].forEach(function (blk) {
+      s += R(blk[0], py, blk[1] - blk[0], 11, '#5a3820', ' stroke="#3a2412" stroke-width="1"') +
+        R(blk[0] + 30, py + 11, 9, 52, '#4a3020') + R(blk[1] - 39, py + 11, 9, 52, '#4a3020');
+    });
+  });
+  return s;
+}
+function sceneryCourt(accName, lay) {
+  var s = R(0, 0, 1000, 460, '#3a2418');
+  var x;
+  for (x = 40; x < 1000; x += 80) s += R(x, 0, 4, 380, '#33200f');
+  s += R(0, 380, 1000, 80, '#241610');
+  s += '<text x="500" y="46" text-anchor="middle" font-size="30" font-family="Georgia,serif" fill="#e0a437">THE TRIAL OF ' +
+    esc(accName).toUpperCase() + '</text>';
+  s += R(820, 70, 110, 130, '#0d1430', ' stroke="#5a422a" stroke-width="6"') +
+    C(875, 115, 18, '#e8e4d0') + R(870, 70, 4, 130, '#5a422a') + R(820, 130, 110, 4, '#5a422a');
+  s += scalesSVG();
+  s += benchSVG();
+  s += benchPlanksSVG(lay);
+  s += torchSVG(46) + torchSVG(954);
+  s += cellSVG();
+  return svgWrap(s, 'The courtroom: the accused in an iron-gray cell, the carved bench, torchlight');
 }
 function paintRoster(reveal) {
   var el = document.getElementById('roster');
@@ -711,6 +1233,43 @@ function checkPause() {
       setTimeout(poll, 250);
     })();
   });
+}
+
+/* ---------------- the dead converse (flavour only: no engine effect) ---------------- */
+var GRAVE_LINES = [
+  'The fire is warm, yet I shiver. Tell the living to watch the quiet ones.',
+  'I see it all now, and can say nothing that matters. A ghost’s lot.',
+  'Bury my boots with me. I shall need them for the walk I did not take.',
+  'Hush — the living argue again. They hear nothing, though we shout.',
+  'I kept my counsel in life; in death I spend it freely, and none listen.',
+  'The stones are cold, but the company is honest at last.'
+];
+function deadChatLine(gs, p) {
+  var sys = 'Answer ONLY as JSON: {"text": "<one line from the grave, period voice>"}';
+  var usr = baseDossier(gs, p) + '\nThou art DEAD, a ghost hovering by thy tombstone. ' +
+    'Speak one short line to the other ghosts (flavour only; thou canst affect nothing).';
+  return orCall(p.model, sys, usr, 15000).then(function (o) {
+    var t = (o && typeof o.text === 'string' && o.text.length > 3)
+      ? String(o.text).slice(0, 300)
+      : GRAVE_LINES[Math.floor(gs.rand() * GRAVE_LINES.length) % GRAVE_LINES.length];
+    gs.deadChat.push({ name: p.name, text: t });
+    if (gs.deadChat.length > 30) gs.deadChat = gs.deadChat.slice(-30);
+    say('<span class="grave">' + esc(p.name) + ' murmurs: ' + esc(t) + '</span>', 'grave');
+    return t;
+  });
+}
+/* Each night the dead murmur in turn (at most three a night, rotating, to
+   bound cost). Purely flavour: it never touches roles, votes, or kills. */
+function deadSpeak(gs) {
+  var dead = gs.players.filter(function (p) { return !p.alive; });
+  if (!dead.length) return Promise.resolve();
+  var n = Math.min(3, dead.length);
+  var chain = Promise.resolve();
+  for (var k = 0; k < n; k++) {
+    (function (p) { chain = chain.then(function () { return deadChatLine(gs, p); }); })
+      (dead[(gs.day + k) % dead.length]);
+  }
+  return chain;
 }
 
 /* ---------------- dawn: deaths, wills, death notes ---------------- */
@@ -809,19 +1368,21 @@ function runGame() {
             });
           }
           announceDeaths(gs, deaths);
-          paintScene('day', 'Dawn breaks over Salem.', -1, -1);
-          paintRoster(false);
-          var w = checkWinner(gs);
-          if (w) return endGame(w);
-          return dayPhase(gs).then(function () {
-            var w2 = checkWinner(gs);
-            if (w2) return endGame(w2);
-            if (gs.day >= gs.maxCycles) {
-              var w3 = checkWinner(gs) || 'Town';
-              return endGame(w3);
-            }
-            gs.summary = 'Day ' + gs.day + ' done. ' + living(gs).length + ' alive. ' + gs.summary;
-            return cycle();
+          return deadSpeak(gs).then(function () {
+            paintScene('day', 'Dawn breaks over Salem.', -1, -1);
+            paintRoster(false);
+            var w = checkWinner(gs);
+            if (w) return endGame(w);
+            return dayPhase(gs).then(function () {
+              var w2 = checkWinner(gs);
+              if (w2) return endGame(w2);
+              if (gs.day >= gs.maxCycles) {
+                var w3 = checkWinner(gs) || 'Town';
+                return endGame(w3);
+              }
+              gs.summary = 'Day ' + gs.day + ' done. ' + living(gs).length + ' alive. ' + gs.summary;
+              return cycle();
+            });
           });
         });
       });
@@ -842,7 +1403,7 @@ function dayPhase(gs) {
     return checkPause()
       .then(function () { return askSpeech(gs, p); })
       .then(function (s) {
-        paintScene('day', 'Day ' + gs.day + ' — ' + p.name + ' speaks.', p.seat, -1);
+        paintScene('day', 'Day ' + gs.day + ' — ' + p.name + ' speaks.', p.seat, -1, s.text);
         say('<b>' + esc(p.name) + '</b> <small>(' + esc(modelBadge(p.model)) + ')</small>: ' +
           esc(s.text), '');
         if (s.thought) say('<span class="thought">' + esc(p.name) + ' thinks: ' + esc(s.thought) + '</span>', 'thought');
@@ -877,21 +1438,27 @@ function trialPhase(gs, accVotes) {
     .then(function () { return askDefense(gs, accused); })
     .then(function (defense) {
       say('<b>' + esc(accused.name) + '</b> pleads: ' + esc(defense), '');
-      paintScene('court', 'The town votes: guilty or innocent?', -1, accusedSeat);
+      paintScene('court', 'The town votes: guilty or innocent?', accusedSeat, accusedSeat, defense);
       var voters = living(gs).filter(function (p) { return p.seat !== accusedSeat; });
+      voters.forEach(function (v) { v.vote = null; });
       var guilty = 0, innocent = 0;
       function nextV(i) {
         if (i >= voters.length) return Promise.resolve();
         return askVote(gs, voters[i], accused).then(function (v) {
+          voters[i].vote = v;
           if (v === 'guilty') guilty++; else innocent++;
+          paintScene('court', 'The town votes: guilty or innocent?', -1, accusedSeat);
           return waitPaced(120).then(function () { return nextV(i + 1); });
         });
       }
       var useParallel = gs.size >= 30;
       var votePromise = useParallel
-        ? Promise.all(voters.map(function (v) { return askVote(gs, v, accused); }))
+        ? Promise.all(voters.map(function (v) {
+          return askVote(gs, v, accused).then(function (vt) { v.vote = vt; return vt; });
+        }))
           .then(function (vs) {
             vs.forEach(function (v) { if (v === 'guilty') guilty++; else innocent++; });
+            paintScene('court', 'The town votes: guilty or innocent?', -1, accusedSeat);
           })
         : nextV(0);
       return votePromise.then(function () {
@@ -982,6 +1549,8 @@ function endGame(winner) {
     d.innerHTML = '<div class="nm">' + esc(p.name) + ' <span class="badge">' +
       esc(modelBadge(p.model)) + '</span></div><div class="rl">' + esc(p.role) +
       ' · ' + esc(p.faction) + (p.alive ? ' · survived' : '') + '</div>' +
+      (p.personality ? '<div class="pz" title="' + esc(p.personality.d) + '">humour: ' +
+        esc(p.personality.n) + '</div>' : '') +
       (p.will ? '<div class="wl">will: ' + esc(p.will) + '</div>' : '');
     rev.appendChild(d);
   });
