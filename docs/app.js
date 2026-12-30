@@ -875,10 +875,10 @@ function ghostBarHTML() {
 /* The speech bubble sits beside the current speaker with a short tail;
    never a fixed box with a long roaming arrow. */
 function bubbleHTML(sp, text) {
-  if (sp.y < 70) {
+  if (sp.y < 70 || sp.behind) {
     var sideLeft = sp.x < 50 ? sp.x + 7 : sp.x - 37;
     sideLeft = Math.max(1, Math.min(68, sideLeft));
-    var sideTop = Math.max(1, Math.min(62, sp.y - 14));
+    var sideTop = Math.max(1, Math.min(62, sp.y - 12));
     var sideCls = sp.x < 50 ? ' tail-l' : ' tail-r';
     return '<div class="bubble' + sideCls + '" style="left:' + sideLeft.toFixed(1) + '%;top:' +
       sideTop.toFixed(1) + '%;width:30%">' + '<div class="btail"></div>' +
@@ -1003,10 +1003,10 @@ function fullRing(n, cx, cy, rx, ry, w) {
    an inner ring of 12 plus an outer ring of 18, both with smaller sprites. */
 function dayLayout(n) {
   if (n >= 30) {
-    return { rings: true, inner: fullRing(12, 50, 81, 14, 11, 4.0), outer: ringLayout(18, 50, 79, 40, 15, 30, 6.2) };
+    return { rings: true, inner: fullRing(12, 50, 84.5, 14, 8, 4.0), outer: ringLayout(18, 50, 79.5, 40, 15, 30, 6.2) };
   }
   var w = n <= 7 ? 8.2 : n <= 9 ? 7.6 : n <= 11 ? 6.8 : 5.6;
-  return { rings: false, single: ringLayout(n, 50, 80, 32, 13, 30, w) };
+  return { rings: false, single: ringLayout(n, 50, 83, 32, 11, 30, w) };
 }
 function dayPosFor(seat, n) {
   var lay = dayLayout(n);
@@ -1243,7 +1243,7 @@ function benchPlanksSVG(lay) {
       s += R(blk[0], py - 66, w, 12, '#5a3820', ' stroke="#3a2412" stroke-width="1"') +
         R(blk[0] + 14, py - 66, 9, 66, '#4a3020') + R(blk[1] - 23, py - 66, 9, 66, '#4a3020') +
         R(blk[0], py, w, 11, '#5a3820', ' stroke="#3a2412" stroke-width="1"') +
-        R(blk[0] + 30, py + 44, 9, 26, '#4a3020') + R(blk[1] - 39, py + 44, 9, 26, '#4a3020');
+        R(blk[0] + 30, py + 30, 9, 22, '#4a3020') + R(blk[1] - 39, py + 30, 9, 22, '#4a3020');
     });
   });
   return s;
@@ -1255,8 +1255,8 @@ function benchFrontOverlaySVG(lay) {
     var py = Math.round(ry * 4.6);
     [[60, 370], [630, 940]].forEach(function (blk) {
       var w = blk[1] - blk[0], x;
-      s += R(blk[0], py + 11, w, 33, '#4a2c16') + R(blk[0], py + 11, w, 3, '#5a3a22');
-      for (x = blk[0] + 40; x < blk[1] - 10; x += 60) s += R(x, py + 14, 3, 27, '#3a2012');
+      s += R(blk[0], py + 11, w, 19, '#4a2c16') + R(blk[0], py + 11, w, 3, '#5a3a22');
+      for (x = blk[0] + 40; x < blk[1] - 10; x += 60) s += R(x, py + 14, 3, 13, '#3a2012');
     });
   });
   return '<svg class="benchfront" viewBox="0 0 1000 460" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' + s + '</svg>';
